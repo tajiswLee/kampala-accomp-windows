@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net11.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <!-- 맥에서도 빌드(실행은 윈도우) -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <!-- ThemeMode(Fluent)는 아직 실험 표시 -->
+    <NoWarn>$(NoWarn);WPF0001</NoWarn>
+    <AssemblyName>Kampala</AssemblyName>
+    <RootNamespace>Kampala.Accomp.Win</RootNamespace>
+    <Product>kampala-반주앱</Product>
+    <Version>0.1.0</Version>
+    <!-- 아이콘: 맥 앱 아이콘(맥 저장소 assets/AppIcon.png)의 여백을 잘라 만든 것 -->
+    <ApplicationIcon>Assets\AppIcon.ico</ApplicationIcon>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\AppIcon.ico" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Accomp.Audio\Accomp.Audio.csproj" />
+  </ItemGroup>
+
+</Project>

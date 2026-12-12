@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- MeltySynth 2.4.1 (https://github.com/sinshu/meltysynth, 커밋 1ad7ba0b, MIT: LICENSE.txt). 바꾼 곳은 README.md -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <Nullable>enable</Nullable>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+</Project>

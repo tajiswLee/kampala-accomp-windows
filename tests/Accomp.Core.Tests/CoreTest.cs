@@ -1,0 +1,63 @@
+using Kampala.Accomp.Core;
+
+namespace Kampala.Accomp.Core.Tests;
+
+public class CoreTest
+{
+    [Fact]
+    public void AllTestSongsLoad()
+    {
+        foreach (var name in TestSongs.Names())
+        {
+            var song = TestSongs.Load(name);
+            Assert.NotEmpty(song.Bars);
+            Assert.NotEmpty(song.PlayOrder);
+        }
+    }
+
+    [Fact]
+    public void MeasuresNumberMustBeSequential()
+    {
+        var json = """{"format":1,"title":"t","key":"C","tempo":72,"transpose":0,"sections":[{"name":"A","start":1}],"order":[[1,2]], "measures":[{"n":1,"bar":"C . . ."},{"n":3,"bar":"G . . ."}]}""";
+        var e = Assert.Throws<Song.FileError>(() => Song.Parse(json));
+        Assert.Contains("2번째 마디 번호", e.Message);
+    }
+
+    [Fact]
+    public void MeasuresWithoutAllBoxesHaveNoBoxes()
+    {
+        var json = """{"format":1,"title":"t","key":"C","tempo":72,"transpose":0,"sections":[],"order":[[1,2]], "measures":[{"n":1,"bar":"C . . .","box":[0,0,0.5,0.1]},{"n":2,"bar":"G . . ."}]}""";
+        var s = Song.Parse(json);
+        Assert.Null(s.BarBoxes);
+        Assert.Null(s.Melody);
+        Assert.Equal(["C . . .", "G . . ."], s.Bars);
+    }
+
+    [Fact]
+    public void ParsesMelodyTokens()
+    {
+        Assert.Equal((61, 0.75, true), MelodyNote.ParseToken("C#4:8.~")!.Value);
+        Assert.Equal((null, 1.0, false), MelodyNote.ParseToken("r:4")!.Value);
+        Assert.Null(MelodyNote.ParseToken("H4:4"));
+    }
+
+    [Fact]
+    public void SaveSettingsChangesOnlyValues()
+    {
+        var path = Path.GetTempFileName();
+        File.WriteAllText(path, "{\n  \"tempo\": 77,\n  \"transpose\" : 0,\n  \"melodyOn\": false,\n  \"title\": \"tempo\"\n}");
+        Song.SaveSettings(85.4, -2, true, false, path);
+        Assert.Equal("{\n  \"tempo\": 85,\n  \"transpose\": -2,\n  \"melodyOn\": true,\n  \"title\": \"tempo\"\n}", File.ReadAllText(path));
+        File.Delete(path);
+    }
+
+    [Fact]
+    public void CueStartBeatSkipsToNoteAfterLastRest()
+    {
+        var json = """{"format":1,"title":"t","key":"C","tempo":72,"transpose":0,"sections":[],"order":[[1,1]], "measures":[{"n":1,"bar":"C . . .","melody":"G4:2 r:4 r:8 D4:8"}],"cues":[{"bar":1,"name":"주가"}]}""";
+        var s = Song.Parse(json);
+        Assert.Equal(3, s.StartBeat(s.Cues![0]));
+        Assert.Equal(0.5, s.LeadingRest(1, 3));
+        Assert.Equal(0, s.TrailingRest(1));
+    }
+}

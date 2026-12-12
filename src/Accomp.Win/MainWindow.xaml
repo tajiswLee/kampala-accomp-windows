@@ -1,0 +1,288 @@
+<Window x:Class="Kampala.Accomp.Win.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:Kampala.Accomp.Win"
+        Title="kampala-반주앱" Width="1280" Height="840" MinWidth="900" MinHeight="560"
+        WindowStartupLocation="CenterScreen" Icon="Assets/AppIcon.ico">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- 메뉴(맥 메뉴 막대 자리). 단축키는 창 전체에서 동작 -->
+        <Menu Grid.Row="0" x:Name="MenuBar" Padding="4,0">
+            <MenuItem Header="파일(_F)">
+                <MenuItem Header="곡 폴더 열기…" InputGestureText="Ctrl+O" Click="ChooseSongFolder_Click" />
+                <MenuItem Header="곡 파일 열기…" InputGestureText="Ctrl+Shift+O" Click="ChooseSongFile_Click" />
+                <Separator />
+                <MenuItem x:Name="MenuSaveTempo" Header="템포 저장" InputGestureText="Ctrl+S" Click="SaveTempo_Click" />
+                <Separator />
+                <MenuItem Header="설정…" InputGestureText="Ctrl+," Click="Settings_Click" />
+                <Separator />
+                <MenuItem Header="끝내기" InputGestureText="Alt+F4" Click="Exit_Click" />
+            </MenuItem>
+            <MenuItem Header="보기(_V)">
+                <MenuItem x:Name="MenuBoxStyle" Header="마디 칸 모양" />
+                <Separator />
+                <MenuItem x:Name="MenuSidebar" Header="곡 목록" IsCheckable="True" InputGestureText="Ctrl+Alt+S" Click="ToggleSidebar_Click" />
+                <MenuItem x:Name="MenuInspector" Header="오른쪽 패널" IsCheckable="True" InputGestureText="Ctrl+Alt+I" Click="ToggleInspector_Click" />
+            </MenuItem>
+            <MenuItem Header="연주(_P)" x:Name="MenuPlay" SubmenuOpened="MenuPlay_Opened">
+                <MenuItem x:Name="MenuPlayStop" Header="재생" InputGestureText="Space" Click="PlayStop_Click" />
+                <MenuItem x:Name="MenuEnding" Header="엔딩" InputGestureText="E" Click="Ending_Click" />
+                <MenuItem x:Name="MenuLoop" Header="구간 반복" IsCheckable="True" InputGestureText="L" Click="MenuLoop_Click" />
+                <MenuItem x:Name="MenuCancel" Header="예약 취소" InputGestureText="Esc" Click="Cancel_Click" />
+                <Separator />
+                <MenuItem x:Name="MenuMelody" Header="가이드 멜로디" IsCheckable="True" InputGestureText="M" Click="MenuMelody_Click" />
+                <MenuItem x:Name="MenuTempoUp" Header="템포 올리기" InputGestureText="]" Click="TempoUp_Click" />
+                <MenuItem x:Name="MenuTempoDown" Header="템포 내리기" InputGestureText="[" Click="TempoDown_Click" />
+                <Separator x:Name="MenuSectionsSeparator" />
+            </MenuItem>
+            <MenuItem Header="도움말(_H)">
+                <MenuItem Header="반주 세기 설명 (소프트 · 보통 · 풀)" Click="DynamicsHelp_Click" />
+                <Separator />
+                <MenuItem Header="kampala-반주앱 정보" Click="About_Click" />
+            </MenuItem>
+        </Menu>
+
+        <!-- 도구 줄(맥 툴바): 왼쪽 곡 목록 접기·제목 | 가운데 재생·엔딩·구간 반복·예약 취소 | 오른쪽 반주 세기·템포·오른쪽 패널 접기 -->
+        <Border Grid.Row="1" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}" Padding="10,6">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="SidebarButton" Style="{StaticResource IconButton}" Content="&#xE8A0;" Click="ToggleSidebar_Click" ToolTip="곡 목록 접기" />
+                    <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
+                        <TextBlock x:Name="TitleText" Text="kampala-반주앱" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                        <TextBlock x:Name="SubtitleText" Text="곡을 고르세요" Style="{StaticResource Caption}" TextWrapping="NoWrap" />
+                    </StackPanel>
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0">
+                    <Button x:Name="PlayButton" Style="{DynamicResource AccentButtonStyle}" FontFamily="{StaticResource IconFont}"
+                            Content="&#xE768;" Width="44" Padding="0,7" Click="PlayStop_Click" ToolTip="재생 (스페이스)" />
+                    <Button x:Name="EndingButton" Content="엔딩" Margin="6,0,0,0" Click="Ending_Click" ToolTip="이 마디를 마치고 엔딩 (E)" />
+                    <ToggleButton x:Name="LoopButton" Content="구간 반복" Margin="6,0,0,0" Click="LoopButton_Click" ToolTip="지금 구간을 반복 (L)" />
+                    <Button x:Name="CancelButton" Content="예약 취소" Margin="6,0,0,0" Click="Cancel_Click" ToolTip="예약한 이동을 취소 (Esc)" />
+                </StackPanel>
+
+                <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <!-- 반주 세기: ∨ 풀 ∧ (↑↓ 키) -->
+                    <StackPanel x:Name="DynamicsBox" Orientation="Horizontal">
+                        <Button x:Name="DynDownButton" Style="{StaticResource IconButton}" Content="&#xE70D;" Click="DynDown_Click" />
+                        <StackPanel MinWidth="44" VerticalAlignment="Center" Margin="4,0">
+                            <TextBlock Text="반주" FontSize="10" HorizontalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                            <TextBlock x:Name="DynText" Text="풀" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                        </StackPanel>
+                        <Button x:Name="DynUpButton" Style="{StaticResource IconButton}" Content="&#xE70E;" Click="DynUp_Click" />
+                    </StackPanel>
+                    <!-- 템포: − 77 BPM + 템포 저장 -->
+                    <StackPanel x:Name="TempoBox" Orientation="Horizontal" Margin="18,0,0,0">
+                        <Button x:Name="TempoDownButton" Style="{StaticResource IconButton}" Content="&#xE738;" Click="TempoDown_Click" ToolTip="템포 1 내리기" />
+                        <StackPanel Orientation="Horizontal" MinWidth="64" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="4,0">
+                            <TextBlock x:Name="TempoText" Text="—" FontWeight="SemiBold" FontSize="14" VerticalAlignment="Bottom" />
+                            <TextBlock Text=" BPM" FontSize="11" VerticalAlignment="Bottom" Margin="0,0,0,1" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                        </StackPanel>
+                        <Button x:Name="TempoUpButton" Style="{StaticResource IconButton}" Content="&#xE710;" Click="TempoUp_Click" ToolTip="템포 1 올리기" />
+                        <Button x:Name="SaveTempoButton" Content="템포 저장" Margin="6,0,0,0" Click="SaveTempo_Click" ToolTip="지금 템포를 곡 파일(json)의 tempo에 씁니다 (Ctrl+S)" />
+                    </StackPanel>
+                    <Button x:Name="InspectorButton" Style="{StaticResource IconButton}" Content="&#xE8A0;" Margin="14,0,0,0" Click="ToggleInspector_Click" ToolTip="오른쪽 패널 접기">
+                        <Button.LayoutTransform>
+                            <ScaleTransform ScaleX="-1" />
+                        </Button.LayoutTransform>
+                    </Button>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition x:Name="SidebarColumn" Width="230" MinWidth="0" MaxWidth="340" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition x:Name="InspectorColumn" Width="300" MinWidth="0" MaxWidth="400" />
+            </Grid.ColumnDefinitions>
+
+            <!-- 사이드바: 곡 폴더의 곡 목록 -->
+            <Grid x:Name="Sidebar" Grid.Column="0" Background="{DynamicResource LayerFillColorDefaultBrush}">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <TextBlock x:Name="FolderNameText" Text="곡 폴더" Style="{StaticResource SectionHeader}" Margin="14,10,10,4" TextTrimming="CharacterEllipsis" />
+                <ListBox x:Name="SongListBox" Grid.Row="1" BorderThickness="0" Background="Transparent" Margin="4,0"
+                         SelectionChanged="SongList_SelectionChanged" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                <StackPanel x:Name="SongListEmpty" Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="16">
+                    <TextBlock FontFamily="{StaticResource IconFont}" Text="&#xE8B7;" FontSize="28" HorizontalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                    <TextBlock x:Name="SongListEmptyTitle" Text="곡 폴더 없음" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,8,0,2" />
+                    <TextBlock x:Name="SongListEmptyText" Text="아래 버튼으로 곡 폴더를 고르세요" Style="{StaticResource Caption}" TextAlignment="Center" />
+                </StackPanel>
+                <DockPanel Grid.Row="2" Margin="8,6,8,8" LastChildFill="False">
+                    <Button DockPanel.Dock="Left" Click="ChooseSongFolder_Click" Padding="8,4">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock FontFamily="{StaticResource IconFont}" Text="&#xE8B7;" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <TextBlock Text="곡 폴더…" />
+                        </StackPanel>
+                    </Button>
+                    <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE72C;" Click="Reload_Click" ToolTip="곡 목록 새로 고침" />
+                </DockPanel>
+            </Grid>
+            <GridSplitter x:Name="SidebarSplitter" Grid.Column="1" Width="1" HorizontalAlignment="Center" VerticalAlignment="Stretch"
+                          Background="{DynamicResource DividerStrokeColorDefaultBrush}" ResizeBehavior="PreviousAndNext" />
+
+            <!-- 가운데: 구간 줄 | 악보 | 상태 줄 -->
+            <Grid Grid.Column="2">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <Border x:Name="SectionBar" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}" Padding="14,7">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                            <TextBlock Text="이동 시점" Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                            <RadioButton x:Name="SwitchBarEnd" Style="{StaticResource Segment}" GroupName="Switch" Content="마디 끝" FontSize="12" Checked="SwitchAt_Checked" />
+                            <RadioButton x:Name="SwitchPhraseEnd" Style="{StaticResource Segment}" GroupName="Switch" Content="프레이즈 끝" FontSize="12" Checked="SwitchAt_Checked" />
+                        </StackPanel>
+                        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                            <StackPanel x:Name="SectionButtons" Orientation="Horizontal" />
+                        </ScrollViewer>
+                    </DockPanel>
+                </Border>
+
+                <ScrollViewer x:Name="ScoreScroll" Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" Background="White">
+                    <local:ScoreCanvas x:Name="Score" />
+                </ScrollViewer>
+                <ScrollViewer x:Name="GridScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="12">
+                    <StackPanel x:Name="BarGrid" />
+                </ScrollViewer>
+                <StackPanel x:Name="EmptyView" Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center">
+                    <TextBlock FontFamily="{StaticResource IconFont}" Text="&#xE8D6;" FontSize="40" HorizontalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                    <TextBlock Text="곡을 고르세요" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,10,0,4" />
+                    <TextBlock x:Name="EmptyText" Text="왼쪽 목록에서 곡을 누르세요." Style="{StaticResource Caption}" HorizontalAlignment="Center" />
+                    <Button x:Name="EmptyFolderButton" Content="곡 폴더 선택…" HorizontalAlignment="Center" Margin="0,12,0,0" Click="ChooseSongFolder_Click" />
+                    <TextBlock x:Name="EmptyError" Foreground="#D13438" HorizontalAlignment="Center" Margin="0,12,0,0" TextWrapping="Wrap" MaxWidth="520" />
+                </StackPanel>
+
+                <Border x:Name="StatusBar" Grid.Row="2" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
+                        Background="{DynamicResource LayerFillColorDefaultBrush}" Padding="14,0" Height="30">
+                    <DockPanel VerticalAlignment="Center">
+                        <TextBlock x:Name="PositionText" Text="—" FontWeight="SemiBold" Margin="0,0,14,0" />
+                        <TextBlock x:Name="PendingText" Foreground="#E07B00" TextTrimming="CharacterEllipsis" />
+                        <TextBlock x:Name="NoticeText" DockPanel.Dock="Right" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis"
+                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                    </DockPanel>
+                </Border>
+            </Grid>
+
+            <GridSplitter x:Name="InspectorSplitter" Grid.Column="3" Width="1" HorizontalAlignment="Center" VerticalAlignment="Stretch"
+                          Background="{DynamicResource DividerStrokeColorDefaultBrush}" ResizeBehavior="PreviousAndNext" />
+
+            <!-- 오른쪽 패널(맥 인스펙터): 반주법·템포·가이드 멜로디·곡·악기·화면 -->
+            <ScrollViewer x:Name="Inspector" Grid.Column="4" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                          Background="{DynamicResource LayerFillColorDefaultBrush}">
+                <StackPanel x:Name="InspectorPanel" Margin="12,0,12,16">
+                    <TextBlock Text="반주법" Style="{StaticResource SectionHeader}" />
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <UniformGrid Rows="1" Margin="0,4">
+                                <RadioButton x:Name="DynSoft" Style="{StaticResource Segment}" GroupName="Dyn" Content="소프트" Checked="DynRadio_Checked" />
+                                <RadioButton x:Name="DynNormal" Style="{StaticResource Segment}" GroupName="Dyn" Content="보통" Checked="DynRadio_Checked" />
+                                <RadioButton x:Name="DynFull" Style="{StaticResource Segment}" GroupName="Dyn" Content="풀" Checked="DynRadio_Checked" />
+                            </UniformGrid>
+                            <TextBlock x:Name="DynExplain" Style="{StaticResource Caption}" Margin="0,4" />
+                            <DockPanel Margin="0,2,0,2">
+                                <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE897;" Padding="6,3" MinWidth="26"
+                                        Click="DynamicsHelp_Click" ToolTip="반주 세기 설명 열기" />
+                                <TextBlock Text="볼륨이 아니라 반주 방식 · ↑↓ 키" Style="{StaticResource Caption}" VerticalAlignment="Center" />
+                            </DockPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <TextBlock Text="템포" Style="{StaticResource SectionHeader}" />
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <DockPanel Margin="0,4">
+                                <TextBlock x:Name="TempoSliderText" DockPanel.Dock="Right" Width="34" TextAlignment="Right" VerticalAlignment="Center" />
+                                <Slider x:Name="TempoSlider" Minimum="40" Maximum="160" SmallChange="1" LargeChange="5" IsSnapToTickEnabled="True"
+                                        TickFrequency="1" ValueChanged="TempoSlider_ValueChanged" Focusable="False" />
+                            </DockPanel>
+                            <DockPanel Margin="0,2">
+                                <Button x:Name="SaveTempoButton2" DockPanel.Dock="Right" Content="템포 저장" Click="SaveTempo_Click" />
+                                <TextBlock x:Name="FileTempoText" Style="{StaticResource Caption}" VerticalAlignment="Center" />
+                            </DockPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <TextBlock Text="가이드 멜로디" Style="{StaticResource SectionHeader}" />
+                    <Border x:Name="MelodyCard" Style="{StaticResource Card}">
+                        <StackPanel>
+                            <CheckBox x:Name="MelodyOnSwitch" Style="{StaticResource Switch}" Content="가이드 멜로디 (M)" Click="MelodyOn_Click" Focusable="False" />
+                            <CheckBox x:Name="MelodyOnlySwitch" Style="{StaticResource Switch}" Content="멜로디만 듣기" Click="MelodyOnly_Click" Focusable="False" />
+                            <DockPanel Margin="0,4">
+                                <TextBlock DockPanel.Dock="Left" Text="크기" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                <TextBlock x:Name="MelodyVolumeText" DockPanel.Dock="Right" Width="40" TextAlignment="Right" VerticalAlignment="Center" />
+                                <Slider x:Name="MelodyVolumeSlider" Minimum="0" Maximum="1" ValueChanged="MelodyVolume_ValueChanged" Focusable="False" />
+                            </DockPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <TextBlock Text="곡" Style="{StaticResource SectionHeader}" />
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <DockPanel Margin="0,4">
+                                <TextBlock Text="조옮김" VerticalAlignment="Center" />
+                                <StackPanel x:Name="TransposeBox" Orientation="Horizontal" HorizontalAlignment="Right">
+                                    <Button Style="{StaticResource IconButton}" Content="&#xE738;" Padding="6,3" Click="TransposeDown_Click" />
+                                    <TextBlock x:Name="TransposeText" MinWidth="72" TextAlignment="Center" VerticalAlignment="Center" />
+                                    <Button Style="{StaticResource IconButton}" Content="&#xE710;" Padding="6,3" Click="TransposeUp_Click" />
+                                </StackPanel>
+                            </DockPanel>
+                            <CheckBox x:Name="CountInSwitch" Style="{StaticResource Switch}" Content="카운트인" Click="CountIn_Click" Focusable="False" />
+                            <CheckBox x:Name="IntroSwitch" Style="{StaticResource Switch}" Content="인트로" Click="Intro_Click" Focusable="False" />
+                        </StackPanel>
+                    </Border>
+
+                    <TextBlock Text="악기" Style="{StaticResource SectionHeader}" />
+                    <Border x:Name="SoundsCard" Style="{StaticResource Card}">
+                        <Grid x:Name="SoundsGrid">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                        </Grid>
+                    </Border>
+                    <TextBlock Text="드럼은 소프트 반주에서 쉼. 음원 폴더는 설정(Ctrl+,)에서 바꿉니다." Style="{StaticResource Caption}" Margin="4,6,4,0" />
+
+                    <TextBlock Text="화면" Style="{StaticResource SectionHeader}" />
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <DockPanel Margin="0,4">
+                                <TextBlock Text="마디 칸 모양" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                <ComboBox x:Name="BoxStyleCombo" SelectionChanged="BoxStyleCombo_SelectionChanged" Focusable="False" />
+                            </DockPanel>
+                            <DockPanel x:Name="OpacityRow" Margin="0,4">
+                                <TextBlock DockPanel.Dock="Left" Text="악보 배경" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                <TextBlock x:Name="OpacityText" DockPanel.Dock="Right" Width="40" TextAlignment="Right" VerticalAlignment="Center" />
+                                <Slider x:Name="OpacitySlider" Minimum="0" Maximum="1" ValueChanged="Opacity_ValueChanged" Focusable="False" />
+                            </DockPanel>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+    </Grid>
+</Window>

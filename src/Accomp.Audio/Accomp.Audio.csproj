@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\Accomp.Core\Accomp.Core.csproj" />
+    <ProjectReference Include="..\..\third_party\MeltySynth\MeltySynth.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Resources/GeneralUser-GS.sf2" LogicalName="GeneralUser-GS.sf2" />
+    <EmbeddedResource Include="Resources/GeneralUser-GS-LICENSE.txt" LogicalName="GeneralUser-GS-LICENSE.txt" /><!-- exe 안에(정보 창에서 보임) -->
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="NAudio.Wasapi" Version="3.3.0" />
+  </ItemGroup>
+
+</Project>
