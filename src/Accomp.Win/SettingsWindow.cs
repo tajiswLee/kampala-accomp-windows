@@ -33,7 +33,7 @@ public sealed class SettingsWindow : Window
         playingDisabled.Children.Add(Header("악기 라이브러리"));
         defaultBank.Click += (_, _) => main.SetSoundBankFolder(null);
         playingDisabled.Children.Add(Card(Row("폴더", bankFolder, defaultBank, Btn("폴더 선택…", main.ChooseSoundBankFolder))));
-        playingDisabled.Children.Add(Footer("sf2 음원 파일이 들어 있는 폴더. 고른 음원이 없으면 기본 음원으로 연주합니다."));
+        playingDisabled.Children.Add(Footer("sf2·sfz 음원 파일이 들어 있는 폴더. 고른 음원이 없으면 기본 음원으로 연주합니다."));
 
         playingDisabled.Children.Add(Header("설정 한 벌"));
         var reset = Btn("설정 초기화", main.ResetSettings);

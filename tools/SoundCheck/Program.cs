@@ -11,7 +11,8 @@ using Kampala.Accomp.Core;
 CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
 Console.OutputEncoding = Encoding.UTF8;
 var offline = args.Contains("--offline");
-var rest = args.Where(a => a != "--offline").ToArray();
+var pianoArg = args.FirstOrDefault(a => a.StartsWith("--piano="))?["--piano=".Length..]; // 건반 음원 이름 앞부분(비교용), 예: --piano=YDP
+var rest = args.Where(a => !a.StartsWith("--")).ToArray();
 var log = new StringBuilder();
 void Say(string s) { Console.WriteLine(s); log.AppendLine(s); }
 var logPath = Path.Combine(AppContext.BaseDirectory, "soundcheck-log.txt");
@@ -44,21 +45,24 @@ try
 
     // 렌더 호출 간격(끊김 확인): 오디오 스레드가 늦게 부르면 소리가 끊긴다
     var watch = Stopwatch.StartNew();
-    double lastCall = -1, maxGap = 0, renderMs = 0; long calls = 0;
+    double lastCall = -1, maxGap = 0, renderMs = 0, renderSum = 0, playAt = 0; long calls = 0;
+    var slow = new List<string>(50); // 느린 렌더(재생 시작 기준 시각)
     var counted = new CountingOutput(output, (frames, ms) =>
     {
         var t = watch.Elapsed.TotalMilliseconds;
         if (lastCall >= 0) maxGap = Math.Max(maxGap, t - lastCall);
-        lastCall = t; calls++; renderMs = Math.Max(renderMs, ms);
+        lastCall = t; calls++; renderSum += ms; renderMs = Math.Max(renderMs, ms);
+        if (ms > 10 && slow.Count < 50) slow.Add($"{(t - playAt) / 1000:0.00}초 {ms:0}ms");
     });
 
     var load = Stopwatch.StartNew();
-    using var player = new Player(counted, bank);
+    using var player = new Player(counted, bank, pianoArg is null ? null : new Dictionary<Part, SoundChoice> { [Part.Piano] = Sounds.Pianos.First(c => c.Name.StartsWith(pianoArg)) });
     Say($"음원 준비 {load.ElapsedMilliseconds}ms: " + string.Join(", ", Enum.GetValues<Part>().Select(p => $"{p}={player.SoundOf(p).Name}")));
     player.Load(song);
     player.MelodyOn = true;
     Thread.Sleep(300);
     maxGap = 0;
+    playAt = watch.Elapsed.TotalMilliseconds;
     player.Play();
     var t0 = watch.Elapsed.TotalSeconds;
     var f0 = player.Engine.Frame;
@@ -74,7 +78,7 @@ try
     var engineSec = (player.Engine.Frame - f0) / (double)player.Engine.SampleRate;
     player.Stop();
     Say($"시간: 실제 {wall:0.000}초, 엔진 {engineSec:0.000}초 → 오차 {(engineSec - wall) / wall * 100:+0.00;-0.00}% (버퍼만큼 엔진이 앞섬)");
-    Say($"렌더 {calls}번, 호출 간격 최대 {maxGap:0.0}ms, 한 번 렌더 최대 {renderMs:0.00}ms");
+    Say($"렌더 {calls}번, 호출 간격 최대 {maxGap:0.0}ms, 한 번 렌더 최대 {renderMs:0.00}ms, 평균 {renderSum / calls:0.00}ms. 10ms 넘은 렌더 {slow.Count}번: {string.Join(", ", slow)}");
     Say(maxGap < 100 ? "끊김 의심 없음" : "호출 간격이 100ms를 넘음: 끊김 가능");
 }
 catch (Exception e)

@@ -4,7 +4,7 @@ using MeltySynth;
 namespace Kampala.Accomp.Audio;
 
 /// <summary>
-/// 음원 파일(sf2) 읽기와 캐시. 기본 음원 GeneralUser GS v2.0.3(S. Christian Collins, 소프트웨어 포함 허용 라이선스:
+/// 음원 파일(sf2) 읽기와 캐시(sfz는 Engine이 sfizz로 바로 읽음). 기본 음원 GeneralUser GS v2.0.3(S. Christian Collins, 소프트웨어 포함 허용 라이선스:
 /// Resources/GeneralUser-GS-LICENSE.txt)은 exe 안에 들어 있다. 추가 음원은 악기 라이브러리 폴더에서 읽는다(TOH는 재배포 금지라 exe에 넣지 않음)
 /// </summary>
 public sealed class SoundBank
@@ -50,7 +50,12 @@ public sealed class SoundBank
     public SoundChoice Select(Engine engine, Part part, SoundChoice choice, SoundChoice fallback)
     {
         var c = Available(choice) ? choice : fallback;
-        engine.Select(part, PathOf(c.File), c.Program, c.Percussion, c.GainDb, c.Off);
+        try { engine.Select(part, PathOf(c.File), c.Program, c.Percussion, c.GainDb, c.Off); }
+        catch (InvalidDataException) when (c != fallback)
+        {
+            engine.Select(part, PathOf(fallback.File), fallback.Program, fallback.Percussion, fallback.GainDb, fallback.Off);
+            throw; // 소리는 기본 음원으로 나게 하고 까닭은 화면에 알림
+        }
         return c;
     }
 }

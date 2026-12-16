@@ -48,6 +48,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         this.args = args;
         if (Prefs.SoundBankFolder != "") Bank.Folder = Prefs.SoundBankFolder;
+        Prefs.MoveOldDefaultPiano(Bank.Available);
         var initial = Names.PartOrder.ToDictionary(p => p, p => Choice(p, Prefs.SoundName(p)));
         IAudioOutput output = new WasapiOutput();
         Player = new Player(output, Bank, initial, loadSounds: false);
@@ -406,7 +407,7 @@ public partial class MainWindow : Window
 
     internal void ChooseSoundBankFolder()
     {
-        var d = new OpenFolderDialog { Title = "sf2 음원 파일이 들어 있는 악기 라이브러리 폴더를 고르세요" };
+        var d = new OpenFolderDialog { Title = "sf2·sfz 음원 파일이 들어 있는 악기 라이브러리 폴더를 고르세요" };
         if (Directory.Exists(Bank.Folder)) d.InitialDirectory = Bank.Folder;
         if (d.ShowDialog(this) == true) SetSoundBankFolder(d.FolderName);
     }
@@ -813,17 +814,22 @@ public partial class MainWindow : Window
         if (MessageBox.Show(this,
             $"kampala-반주앱 (윈도우) {v?.ToString(3)}\n\n" +
             "기본 음원: GeneralUser GS v2.0.3 — S. Christian Collins\n" +
-            "소리 합성: MeltySynth (MIT) — Nobuaki Tanaka\n" +
+            "소리 합성: MeltySynth (MIT) — Nobuaki Tanaka, sfizz 1.2.3 (BSD-2) — SFZTools\n" +
+            "Salamander 그랜드(따로 받는 음원, CC-BY): Accurate-Salamander V6.3, 원본 Salamander Grand Piano — Alexander Holm\n" +
             "소리 출력: NAudio (MIT) — Mark Heath\n\n" +
             $"소리 장치: {Player.Engine.SampleRate}Hz\n\n" +
-            "GeneralUser GS 라이선스 전문을 보려면 [예]를 누르세요.",
+            "GeneralUser GS·sfizz 라이선스 전문을 보려면 [예]를 누르세요.",
             "kampala-반주앱 정보", MessageBoxButton.YesNo, MessageBoxImage.Information) == MessageBoxResult.Yes)
         {
-            using var s = typeof(SoundBank).Assembly.GetManifestResourceStream("GeneralUser-GS-LICENSE.txt");
-            var text = s is null ? "" : new StreamReader(s).ReadToEnd();
+            static string Read(string name)
+            {
+                using var s = typeof(SoundBank).Assembly.GetManifestResourceStream(name);
+                return s is null ? "" : new StreamReader(s).ReadToEnd();
+            }
+            var text = Read("GeneralUser-GS-LICENSE.txt") + "\n\n\n" + Read("sfizz-LICENSES.txt");
             var w = new Window
             {
-                Title = "GeneralUser GS 라이선스", Width = 640, Height = 560, Owner = this, WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                Title = "라이선스", Width = 640, Height = 560, Owner = this, WindowStartupLocation = WindowStartupLocation.CenterOwner,
                 Content = new TextBox { Text = text, IsReadOnly = true, TextWrapping = TextWrapping.Wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                     FontFamily = new FontFamily("Consolas"), Margin = new Thickness(12) },
             };

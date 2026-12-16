@@ -9,11 +9,19 @@
     <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks><!-- sfizz 호출 -->
   </PropertyGroup>
 
   <ItemGroup>
     <EmbeddedResource Include="Resources/GeneralUser-GS.sf2" LogicalName="GeneralUser-GS.sf2" />
     <EmbeddedResource Include="Resources/GeneralUser-GS-LICENSE.txt" LogicalName="GeneralUser-GS-LICENSE.txt" /><!-- exe 안에(정보 창에서 보임) -->
+    <EmbeddedResource Include="../../third_party/sfizz/sfizz-LICENSES.txt" LogicalName="sfizz-LICENSES.txt" />
+  </ItemGroup>
+
+  <!-- sfz 재생 엔진: 윈도우는 dll(exe 안에 묶임), 맥은 시험·측정용 -->
+  <ItemGroup>
+    <None Include="../../third_party/sfizz/win-x64/sfizz.dll" Link="sfizz.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />
+    <None Include="../../third_party/sfizz/osx-arm64/libsfizz.dylib" Link="libsfizz.dylib" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" Visible="false" />
   </ItemGroup>
 
   <ItemGroup>

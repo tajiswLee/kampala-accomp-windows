@@ -36,6 +36,8 @@ public sealed class Prefs
     public string BoxStyle { get; set; } = nameof(Win.BoxStyle.Thin);
     /// <summary>악기 라이브러리 폴더. 비어 있으면 기본 폴더</summary>
     public string SoundBankFolder { get; set; } = "";
+    /// <summary>true면 새 기본 건반(Salamander, 12/16)으로 이미 한 번 바꿈. 예전 설정 파일에는 예전 기본값 YDP가 늘 적혀 있어 기본값만 바꿔서는 안 바뀜</summary>
+    public bool PianoDefaultMoved { get; set; }
     public AppSettings? Saved { get; set; }
     public bool ShowSidebar { get; set; } = true;
     public bool ShowInspector { get; set; } = true;
@@ -58,6 +60,16 @@ public sealed class Prefs
     {
         try { Directory.CreateDirectory(Folder); File.WriteAllText(FilePath, JsonSerializer.Serialize(this, Json)); }
         catch { /* 저장 실패는 다음 실행에서 기본값이 될 뿐 */ }
+    }
+
+    /// <summary>예전 기본 건반(YDP)을 쓰던 설정을 새 기본 건반으로 한 번만 바꿈. 새 음원이 없는 PC는 그대로 두고, 바꾼 뒤 YDP를 다시 고르면 그것을 지킴</summary>
+    public void MoveOldDefaultPiano(Func<SoundChoice, bool> available)
+    {
+        var now = Sounds.Default(Part.Piano);
+        if (PianoDefaultMoved || !available(now)) return;
+        if (Piano == "YDP 그랜드") Piano = now.Name;
+        PianoDefaultMoved = true;
+        Save();
     }
 
     public string SoundName(Part p) => p switch

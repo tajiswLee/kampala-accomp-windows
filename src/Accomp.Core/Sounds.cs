@@ -22,12 +22,13 @@ public static class Sounds
         new("업라이트 KW 밝은 소리", "UprightPianoKW-Bright.sf2", 0, Gains.Piano[2]),
         new("MuseScore 그랜드", MS, 0, Gains.Piano[3]),
         new("YDP 그랜드", "YDP-Grand.sf2", 0, Gains.Piano[4]),
-        new("TOH 콘서트 그랜드", TOH, 0, Gains.Piano[5]),
-        new("TOH 나일론 기타", TOH, 24, Gains.Piano[6]),
-        new("TOH 스틸 기타", TOH, 25, Gains.Piano[7]),
-        new("스패니시 클래식 기타", "SpanishClassicalGuitar.sf2", 0, Gains.Piano[8]),
-        new("FSBS 일렉 기타 클린", "EGuitarFSBS-clean-small.sf2", 0, Gains.Piano[9]),
-        new("FSBS 일렉 기타 재즈", "EGuitarFSBS-jazz-small.sf2", 0, Gains.Piano[10]),
+        new("Salamander 그랜드 (sfz)", "AccurateSalamander-V6.3/sfz_live/Accurate-SalamanderGrandPiano_flat.Recommended.sfz", 0, Gains.Piano[5]),
+        new("TOH 콘서트 그랜드", TOH, 0, Gains.Piano[6]),
+        new("TOH 나일론 기타", TOH, 24, Gains.Piano[7]),
+        new("TOH 스틸 기타", TOH, 25, Gains.Piano[8]),
+        new("스패니시 클래식 기타", "SpanishClassicalGuitar.sf2", 0, Gains.Piano[9]),
+        new("FSBS 일렉 기타 클린", "EGuitarFSBS-clean-small.sf2", 0, Gains.Piano[10]),
+        new("FSBS 일렉 기타 재즈", "EGuitarFSBS-jazz-small.sf2", 0, Gains.Piano[11]),
     ];
     public static readonly IReadOnlyList<SoundChoice> Pads =
     [
@@ -84,15 +85,15 @@ public static class Sounds
         Part.Melody => Leads, Part.Piano => Pianos, Part.Bass => Basses, Part.Pad => Pads, _ => DrumKits,
     };
 
-    /// <summary>초기값(맥과 같음): 멜로디 피아노(YDP) · 건반 YDP 그랜드 · 핑거 베이스 · 느린 스트링(MuseScore) · 스탠다드 드럼</summary>
+    /// <summary>초기값(맥과 같음): 멜로디 피아노(YDP) · 건반 Salamander 그랜드(sfz, 사용자 선택 12/16) · 핑거 베이스 · 느린 스트링(MuseScore) · 스탠다드 드럼</summary>
     public static SoundChoice Default(Part part) => part switch
     {
-        Part.Melody => Leads[2], Part.Piano => Pianos[4], Part.Bass => Basses[0], Part.Pad => Pads[2], _ => DrumKits[0],
+        Part.Melody => Leads[2], Part.Piano => Pianos[5], Part.Bass => Basses[0], Part.Pad => Pads[2], _ => DrumKits[0],
     };
 
     /// <summary>Default의 메뉴 안 위치(측정 도구용)</summary>
     public static int DefaultIndex(Part part) => part switch
     {
-        Part.Melody => 2, Part.Piano => 4, Part.Bass => 0, Part.Pad => 2, _ => 0,
+        Part.Melody => 2, Part.Piano => 5, Part.Bass => 0, Part.Pad => 2, _ => 0,
     };
 }

@@ -25,7 +25,7 @@ var events = sched.Due(Seconds * Rate);
 
 (Dictionary<Part, double> level, double total) Measure(Dictionary<Part, SoundChoice> choice, string? wav = null)
 {
-    var e = new Engine(Rate, bank.Font);
+    var e = new Engine(Rate, bank.Font, offline: true);
     foreach (var p in parts) { var c = choice[p]; e.Select(p, bank.PathOf(c.File), c.Program, c.Percussion, c.GainDb, c.Off); }
     foreach (var ev in events) e.Push(ev);
     int win = Rate / 2, wins = (int)(Seconds * 2);
@@ -116,7 +116,7 @@ while (!File.Exists(Path.Combine(root, "Kampala.slnx"))) root = Path.GetDirector
 var path = Path.Combine(root, "src/Accomp.Core/Gains.cs");
 var sb = new StringBuilder();
 sb.AppendLine("namespace Kampala.Accomp.Core;\n");
-sb.AppendLine("// 악기 메뉴별 크기(dB). tools/Calibrate가 MeltySynth로 재서 쓴 값(손으로 고치지 말 것). 순서는 Sounds의 각 목록");
+sb.AppendLine("// 악기 메뉴별 크기(dB). tools/Calibrate가 재서 쓴 값(손으로 고치지 말 것). 순서는 Sounds의 각 목록");
 sb.AppendLine($"// 측정 {DateTime.Now:yyyy-MM-dd}: 기본값 {Line(final)}, 맞춘 뒤 기준과 가장 큰 차이 {worst:0.00} dB");
 sb.AppendLine("internal static class Gains\n{");
 foreach (var (name, p) in new[] { ("Piano", Part.Piano), ("Pad", Part.Pad), ("Lead", Part.Melody), ("Bass", Part.Bass), ("Drums", Part.Drums) })
