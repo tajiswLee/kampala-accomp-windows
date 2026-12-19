@@ -14,7 +14,13 @@ rmdir dist/win-x64
 ls -la "dist/kampala-반주앱.exe"
 
 # 빌드할 때마다 Drive 프로젝트의 windows-app-네이티브exe/에 최신 exe 복사(12/12 사용자 요청)
-DRIVE="$HOME/내 드라이브(ACCOUNT)/@AI_Works/@261127_악보반주/windows-app-네이티브exe"
-mkdir -p "$DRIVE"
-cp "dist/kampala-반주앱.exe" "$DRIVE/"
-ls -la "$DRIVE/kampala-반주앱.exe"
+# Drive 프로젝트 폴더: DRIVE_PROJECT=<폴더>로 정할 수 있고, 없으면 홈의 「내 드라이브…」 아래에서 찾음
+DRIVE_PROJECT="${DRIVE_PROJECT:-$(ls -d "$HOME"/내\ 드라이브*/@AI_Works/@261127_악보반주 2>/dev/null | head -1)}"
+if [ -n "$DRIVE_PROJECT" ]; then
+  DRIVE="$DRIVE_PROJECT/windows-app-네이티브exe"
+  mkdir -p "$DRIVE"
+  cp "dist/kampala-반주앱.exe" "$DRIVE/"
+  ls -la "$DRIVE/kampala-반주앱.exe"
+else
+  echo "Drive 프로젝트 폴더를 못 찾아 복사 건너뜀(DRIVE_PROJECT=<폴더>로 지정)"
+fi
