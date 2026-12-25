@@ -28,14 +28,16 @@
 - `tools/Calibrate/`: 크기 측정·맞추기(오프라인). `check <곡> <음원폴더> [wav]`, `calibrate <곡> <음원폴더>`(Gains.cs 씀), `dump <곡> <음원폴더> <출력>`(안드로이드 tools/measure용 사건 파일)
 - `tools/SoundCheck/`: 실제 재생기로 곡을 틀어 0.5초마다 마디·악기 크기, 끝에 시간 오차·렌더 간격(끊김)을 화면과 exe 옆 `soundcheck-log.txt`에. 윈도우는 WASAPI, `--offline`은 장치 없이 실제 속도 렌더(맥). 곡을 안 주면 exe에 든 「주님의 선하심」
 - `tests/Accomp.Core.Tests/`: xUnit. `GoldenTest`(맥이 만든 기준 음 목록과 걸음마다 같은지), `CoreTest`(곡 파일 읽기·저장·시작 지점)
-  - `resources/songs`, `resources/golden`: 안드로이드 저장소 `core/src/test/resources`와 같은 파일(diff 없음 확인 12/12). 기준 음 목록은 맥 커밋 `a606aa4`로 만든 것(SOURCE.txt). 맥 AccompCore는 그 뒤 바뀌지 않음(12/12 `git diff a606aa4 HEAD -- Sources/AccompCore` 비어 있음)
+  - `resources/songs`, `resources/golden`: 안드로이드 저장소 `core/src/test/resources`와 같은 파일(diff 없음 확인 12/25). 기준 음 목록은 맥 커밋 `897dcdf`의 코드로 만든 것(SOURCE.txt에는 커밋 전이라 "68ad93b + 커밋 전 변경(12/25)")
+  - `UpdateTest`: 12/25에 옮긴 기능(안드로이드 UpdateTest와 같음)
 
 ## 명령
 - `export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1`
-- 시험: `dotnet test` (12/12: 7개 통과, GoldenTest는 10곡 × 6 시나리오)
+- 시험: `dotnet test` (12/25: 23개 통과, GoldenTest는 12곡 진행 86개)
 - 크기 다시 맞추기: `dotnet run --project tools/Calibrate -c Release -- calibrate "tests/Accomp.Core.Tests/resources/songs/주님의 선하심.json" "$HOME/Library/Application Support/AccompMac/SoundBanks"` (약 20초)
 - 앱 exe(윈도우): `scripts/publish.sh` → `dist/kampala-반주앱.exe` 하나, Drive 프로젝트 `windows-app-네이티브exe/`에도 복사(약 108MB, 아이콘 = 맥 앱 아이콘에서 여백만 자른 `src/Accomp.Win/Assets/AppIcon.ico`). 어셈블리 이름은 Kampala, exe 파일 이름만 바꿈. **IncludeAllContentForSelfExtract 필수**: WPF의 DirectWriteForwarder.dll(C++/CLI 혼합 어셈블리)은 메모리에서 못 읽어 BadImageFormatException으로 시작 즉시 꺼짐(12/12 확인). 첫 실행 때 임시 폴더에 풀어 씀
-- Parallels에서 실행: `prlctl exec "Windows 11" --current-user cmd /c <bat 경로>`(한글 경로는 chcp 65001 bat으로). 곡 파일 경로를 인자로 주면 그 곡을 열고 그 폴더가 곡 폴더가 됨
+- Parallels에서 실행: `prlctl exec "Windows 11" --current-user cmd /c <bat 경로>`(한글 경로는 chcp 65001 bat으로). 곡 파일 경로를 인자로 주면 그 곡을 열고 그 폴더가 곡 폴더가 됨. 앱을 띄운 `prlctl exec`는 앱이 꺼질 때까지 끝나지 않으므로 뒤에서 돌림. 화면은 `prlctl capture "Windows 11" --file <png>`
+- Parallels에서 키·마우스 시험(12/25): 동작마다 PowerShell을 새로 띄우면 그 창이 앱을 가리거나 초점을 가져가 입력이 빠짐 → 최소화한 PowerShell 하나를 띄워 두고 공유 폴더의 명령 파일을 읽어 `keybd_event`·`mouse_event`를 보내게 함. 시험 전에 `settings.json`을 따로 두었다가 되돌리고, 곡은 임시 폴더 사본으로
 - 소리 확인 exe(윈도우): `dotnet publish tools/SoundCheck -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:PublishReadyToRun=true -p:EnableCompressionInSingleFile=true -o dist/soundcheck-win-x64` → `SoundCheck.exe` 하나(약 78MB) + `run-soundcheck.bat`(Parallels에서 맥 음원 폴더 `\\Mac\Home\Library\...\SoundBanks`가 보이면 그것을 씀)
 
 ## 같은 동작 보장
@@ -52,7 +54,13 @@
 - N1(12/12): 저장소, 핵심 로직 C# 이식, 기준 음 시험 통과. **사용자 확인 전**
 - N2(12/12): 소리 엔진·재생기·윈도우 출력, 맥 측정·Parallels 실제 장치 실행 확인(위). **사용자 확인 전**
 - N3(12/12, 진행 중): WPF 화면 첫판. Parallels에서 실행 확인: 곡 목록·악보·마디 칸·구간 버튼·오른쪽 패널 표시, 재생·카운트인·지금 마디 파랑·이동 예약 주황·상태 줄 문구·정지·오른쪽 패널 접기. 사용자 확인(12/12 "잘 동작하는 것 같아"), 아이콘·exe 이름 반영. 키보드 단축키·설정 창·악기 바꾸기·칸 모양은 아직 직접 안 눌러 봄
-- 다음: N4 exe를 Drive `windows-app/`에 복사
+- 새 기본 건반(12/16, 커밋 `7fe5dcd`): 「Salamander 그랜드 (sfz)」를 sfizz 1.2.3 공식 DLL(`third_party/sfizz/`)로 재생. `Voices.cs`의 IVoice로 sf2(MeltySynth)·sfz를 나눔. `app.manifest`의 UTF-8 코드 페이지가 없으면 한글 폴더의 sfz를 못 읽음(윈도우 10 1903 이상). 사용자 청취 확인 전
+- 0.2.0(12/25, 커밋 `13317bf`): 맥 `897dcdf`의 연주·예배 기능을 옮김
+  - Core: `Fermata.cs`·`TapTempo.cs`·`ScoreLayout.cs`, 코드 종류 확대, 카운트인 박 수, 곡 파일 점검(`Song.Validated`), 값 하나만 저장(`Song.SaveValue`), `Sequencer`·`Scheduler`의 일시 정지·이어서·늦은 필인·조 올리기·밀린 음 뒤로 밀기
+  - Audio: `Player`의 Pause·Resume·NextSection·RaiseKey
+  - Win: `Setlist.cs`(세트리스트·페달 동작·예배 전 점검·확인 창·화면 꺼짐 방지), 예배 모드(F11), 악보 맞춤 3가지, 페르마타 표시(글꼴에 없을 수 있어 직접 그림), 탭 템포(T), 조 올리기(K), Ctrl+←/→ 세트리스트 앞·뒤 곡, 설정 창의 페달 동작
+  - 확인: `dotnet test` 23개. 맥에서 재생기를 실제 속도로 돌려 일시 정지 때 모든 악기 0, 이어서·조 올리기·멜로디 끄기·엔딩 측정. Parallels에서 위 기능을 직접 눌러 확인(다시 켠 뒤 세트리스트·악보 맞춤 유지 포함). **실제 윈도우 PC·블루투스 페달·청취는 확인 전**
+- exe는 `scripts/publish.sh`가 Drive `windows-app-네이티브exe/`에 복사함(N4). 다음 단계는 정해진 것 없음
 
 ## 주의
 - TOH 음원은 개인·비상업 전용, exe에 넣지 않는다
