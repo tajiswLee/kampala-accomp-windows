@@ -55,6 +55,13 @@ public sealed class SettingsWindow : Window
         playingDisabled.Children.Add(Footer("악기 5개·반주법·가이드 멜로디·멜로디 크기·카운트인·이동 시점·악보 배경·마디 칸 모양. 템포·조옮김·인트로는 곡 파일에 저장되어 빠집니다."));
         root.Children.Add(playingDisabled);
 
+        root.Children.Add(Header("페달"));
+        var pedals = new StackPanel();
+        pedals.Children.Add(PedalRow("오른쪽 페달 (→ · Page Down)", main.Prefs.RightPedal, v => main.Prefs.RightPedal = v));
+        pedals.Children.Add(PedalRow("왼쪽 페달 (← · Page Up)", main.Prefs.LeftPedal, v => main.Prefs.LeftPedal = v));
+        root.Children.Add(Card(pedals));
+        root.Children.Add(Footer("책장 넘김용 블루투스 페달을 PC에 연결하면 됩니다. 같은 키를 키보드로 눌러도 동작합니다. 「다음 구간으로」는 멈춰 있을 때 누르면 재생합니다."));
+
         Content = root;
         Refresh();
     }
@@ -87,6 +94,19 @@ public sealed class SettingsWindow : Window
         DockPanel.SetDock(bs, Dock.Right);
         d.Children.Add(bs);
         d.Children.Add(value);
+        return d;
+    }
+
+    DockPanel PedalRow(string label, string value, Action<string> set)
+    {
+        var d = new DockPanel { Margin = new Thickness(0, 4, 0, 4) };
+        var combo = new ComboBox { Width = 230 };
+        foreach (var a in Enum.GetValues<PedalAction>()) combo.Items.Add(new ComboBoxItem { Content = Names.Of(a), Tag = a.ToString() });
+        combo.SelectedItem = combo.Items.Cast<ComboBoxItem>().FirstOrDefault(i => (string)i.Tag == value) ?? combo.Items[0];
+        combo.SelectionChanged += (_, _) => { set((string)((ComboBoxItem)combo.SelectedItem).Tag); main.Prefs.Save(); };
+        DockPanel.SetDock(combo, Dock.Right);
+        d.Children.Add(combo);
+        d.Children.Add(new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center });
         return d;
     }
 

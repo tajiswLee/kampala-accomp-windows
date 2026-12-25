@@ -4,6 +4,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using Kampala.Accomp.Core;
 
 namespace Kampala.Accomp.Win;
 
@@ -20,6 +21,14 @@ public sealed class ScoreCanvas : FrameworkElement
     public IReadOnlyDictionary<int, string> Cues { get; set; } = new Dictionary<int, string>();
     public BoxStyle Look { get; set; } = BoxStyle.Thin;
     public double ScoreOpacity { get; set; } = 0.6;
+
+    /// <summary>페르마타가 있는 마디. 칸 오른쪽 아래에 표시(위쪽은 코드 글자와 겹침)</summary>
+    public IReadOnlySet<int> Fermatas { get; set; } = new HashSet<int>();
+    public ScoreFit Fit { get; set; }
+    /// <summary>두 단 보기에서 나눌 높이(0~1)</summary>
+    public double? Split { get; set; }
+    /// <summary>보이는 높이(감싼 ScrollViewer). 한눈에·두 단에서 여기에 맞춤</summary>
+    public double ViewHeight { get; set; } = 600;
 
     // 칸 상태(재생기에서 받아 MainWindow가 채움)
     public int? CurrentBar { get; set; }
@@ -49,23 +58,26 @@ public sealed class ScoreCanvas : FrameworkElement
 
     double Aspect => Image is { PixelWidth: > 0 } i ? (double)i.PixelHeight / i.PixelWidth : 1.4;
 
+    ScoreLayout LayoutFor(double width) => new(Fit, Aspect, width, Math.Max(50, ViewHeight), Split);
+
     protected override Size MeasureOverride(Size available)
     {
         var w = double.IsInfinity(available.Width) ? Image?.PixelWidth ?? 800 : available.Width;
-        return new Size(w, w * Aspect);
+        return new Size(w, LayoutFor(w).ContentHeight);
     }
 
-    protected override Size ArrangeOverride(Size final) => new(final.Width, final.Width * Aspect);
+    protected override Size ArrangeOverride(Size final) => new(final.Width, LayoutFor(final.Width).ContentHeight);
 
-    Rect BoxRect(int i)
+    Rect BoxRect(ScoreLayout layout, int i)
     {
-        var w = ActualWidth; var h = ActualHeight; var b = Boxes[i];
-        return new Rect(b[0] * w, b[1] * h, Math.Max(0, (b[2] - b[0]) * w), Math.Max(0, (b[3] - b[1]) * h));
+        var (x, y, w, h) = layout.Box(Boxes[i]);
+        return new Rect(x, y, w, h);
     }
 
     int? BarAt(Point p)
     {
-        for (var i = Boxes.Count - 1; i >= 0; i--) if (BoxRect(i).Contains(p)) return i + 1;
+        var layout = LayoutFor(ActualWidth);
+        for (var i = Boxes.Count - 1; i >= 0; i--) if (BoxRect(layout, i).Contains(p)) return i + 1;
         return null;
     }
 
@@ -121,22 +133,29 @@ public sealed class ScoreCanvas : FrameworkElement
     protected override void OnRender(DrawingContext dc)
     {
         var w = ActualWidth; var h = ActualHeight;
+        var layout = LayoutFor(w);
         dc.DrawRectangle(Brushes.White, null, new Rect(0, 0, w, h));
         if (Image is not null)
         {
             dc.PushOpacity(ScoreOpacity);
-            dc.DrawImage(Image, new Rect(0, 0, w, h));
+            foreach (var c in layout.Columns) // 그림의 위아래 조각을 왼쪽부터(두 단이면 둘)
+            {
+                dc.PushClip(new RectangleGeometry(new Rect(c.X, 0, layout.Width, (c.Bottom - c.Top) * layout.Height)));
+                dc.DrawImage(Image, new Rect(c.X, -c.Top * layout.Height, layout.Width, layout.Height));
+                dc.Pop();
+            }
             dc.Pop();
         }
         var dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
         for (var i = 0; i < Boxes.Count; i++)
         {
             var bar = i + 1;
-            var r = BoxRect(i);
+            var r = BoxRect(layout, i);
             if (r.Width < 1 || r.Height < 1) continue;
             var s = new State(CurrentBar == bar, TargetBar == bar, CueChosenBar == bar, hovered == bar, bar % 2 == 1);
             Decoration(dc, r, s);
             Labels(dc, r, bar, Cues.GetValueOrDefault(bar), s, dpi);
+            if (Fermatas.Contains(bar)) DrawFermata(dc, new Point(r.Right - 30, r.Bottom - (Look == BoxStyle.Strip ? 24 : 18)));
         }
     }
 
@@ -204,6 +223,22 @@ public sealed class ScoreCanvas : FrameworkElement
                     break;
                 }
         }
+    }
+
+    static readonly Color Purple = Color.FromRgb(0x7D, 0x3B, 0xBF);
+
+    /// <summary>페르마타 𝄐(24×14). 글꼴에 없을 수 있어 그려서 표시</summary>
+    internal static void DrawFermata(DrawingContext dc, Point p)
+    {
+        var g = new StreamGeometry();
+        using (var c = g.Open())
+        {
+            c.BeginFigure(new Point(p.X + 1.5, p.Y + 13), false, false);
+            c.ArcTo(new Point(p.X + 22.5, p.Y + 13), new Size(10.5, 11.5), 0, false, SweepDirection.Clockwise, true, false);
+        }
+        g.Freeze();
+        dc.DrawGeometry(null, P(Purple, 1, 2.6, round: true), g);
+        dc.DrawEllipse(B(Purple), null, new Point(p.X + 12, p.Y + 11), 2.4, 2.4);
     }
 
     static readonly Typeface Bold = new(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.Bold, FontStretches.Normal),

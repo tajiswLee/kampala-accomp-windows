@@ -22,31 +22,50 @@ public sealed class Sequencer(Song song, Conductor conductor, Dynamics dynamics 
 
     readonly Arranger arranger = new();
     int? lastBar;
+    /// <summary>연주 중에 올린 조(반음). 이번 연주에만 쓰고 곡 파일에는 저장하지 않음</summary>
+    public int LiveShift { get; private set; }
+    /// <summary>올리기로 예약한 반음 수. 다음 구간에 들어가거나 이동할 때 적용</summary>
+    public int PendingShift { get; set; }
+    /// <summary>지금 마디의 드럼(필인을 나중에 고칠 때 씀). 필인을 고칠 수 없는 마디면 null</summary>
+    public sealed record DrumBar(int Beats, Dynamics Dynamics, bool Natural, bool Fill);
+    public DrumBar? LastDrums { get; set; }
 
     /// <summary>곡이 끝났으면 null</summary>
     public Step? Next()
     {
-        switch (Conductor.Next())
+        var next = Conductor.Next();
+        // 예약한 조 올리기: 새 구간에 들어가거나 이동해 온 마디부터
+        if (PendingShift != 0 && next?.BarNumber is int nb && lastBar is int lb && (nb != lb + 1 || Song.Sections.Any(s => s.Start == nb)))
+        {
+            LiveShift += PendingShift;
+            PendingShift = 0;
+        }
+        var shift = Transpose + LiveShift;
+        switch (next)
         {
             case null: return null;
             case Conductor.Step.Bar(var number):
             {
                 var bar = Song.Bar(number);
-                var accompaniment = arranger.Notes(bar, Transpose, Dynamics).Concat(DrumNotes(number, bar)).ToList();
-                var melody = arranger.Melody(Song.MelodyNotes(number), Transpose); // 꺼져 있어도 붙임줄 상태는 따라감
+                var accompaniment = arranger.Notes(bar, shift, Dynamics).Concat(DrumNotes(number, bar)).ToList();
+                var melody = arranger.Melody(Song.MelodyNotes(number), shift); // 꺼져 있어도 붙임줄 상태는 따라감
                 var events = (MelodyOnly ? [] : accompaniment)
                     .Concat(melody.Where(n => MelodyOn || MelodyOnly || !n.Attack)).ToList(); // 떼기만 하는 음은 항상 보냄
-                return new Step(number, bar.Beats, events, false, TrailingRest: Song.TrailingRest(number));
+                var holds = Song.Holds(number);
+                foreach (var h in holds) events = h.Apply(events);
+                return new Step(number, bar.Beats + holds.Sum(h => h.Extra), events, false, TrailingRest: Song.TrailingRest(number));
             }
             case Conductor.Step.Partial(var number, var from):
             {
                 // 마디 전체를 만든 뒤 from 박 이전은 버리고, 걸쳐 울리던 음은 from부터 다시 울림.
                 // from 박에서 멜로디가 쉬면 그 쉼표도 건너뛰어 첫 음부터
                 var bar = Song.Bar(number);
-                var accompaniment = arranger.Notes(bar, Transpose, Dynamics).Concat(DrumNotes(number, bar)).ToList();
-                var melody = arranger.Melody(Song.MelodyNotes(number), Transpose);
-                var all = (MelodyOnly ? [] : accompaniment).Concat(melody.Where(_ => MelodyOn || MelodyOnly));
+                var accompaniment = arranger.Notes(bar, shift, Dynamics).Concat(DrumNotes(number, bar)).ToList();
+                var melody = arranger.Melody(Song.MelodyNotes(number), shift);
+                var all = (MelodyOnly ? [] : accompaniment).Concat(melody.Where(_ => MelodyOn || MelodyOnly)).ToList();
                 var f = from + Song.LeadingRest(number, from);
+                var holds = Song.Holds(number).Where(h => h.End > f).ToList(); // 이미 지난 페르마타는 뺌
+                foreach (var h in holds) all = h.Apply(all);
                 var events = new List<NoteEvent>();
                 foreach (var n in all)
                 {
@@ -55,11 +74,12 @@ public sealed class Sequencer(Song song, Conductor conductor, Dynamics dynamics 
                     if (m.Start < f) m = m with { Length = m.Length - (f - m.Start), Start = f, Attack = true };
                     events.Add(m with { Start = m.Start - f });
                 }
-                return new Step(number, bar.Beats - f, events, false, Cue: true, TrailingRest: Song.TrailingRest(number));
+                return new Step(number, bar.Beats - f + holds.Sum(h => h.Extra), events, false, Cue: true, TrailingRest: Song.TrailingRest(number));
             }
             default: // 엔딩
             {
-                var events = arranger.Ending(Song.Key, Transpose);
+                LastDrums = null;
+                var events = arranger.Ending(Song.Key, shift);
                 if (Dynamics != Dynamics.Soft) events.AddRange(Arranger.DrumEnding()); // 마지막 화음에 크래시
                 return new Step(0, 4, events, true);
             }
@@ -72,7 +92,10 @@ public sealed class Sequencer(Song song, Conductor conductor, Dynamics dynamics 
         var last = lastBar;
         lastBar = number;
         var crash = last is int l && (Song.SectionName(l) != Song.SectionName(number) || l + 1 != number);
-        var fill = Conductor.IsSectionEnd(number) || Conductor.WillJumpAfterCurrent;
+        var held = Song.Holds(number).Any(h => h.End > bar.Beats - 1); // 마지막 박이 페르마타면 필인 없이 멈춤
+        var natural = Conductor.IsSectionEnd(number);
+        var fill = !held && (natural || Conductor.WillJumpAfterCurrent);
+        LastDrums = held || MelodyOnly || Dynamics == Dynamics.Soft || bar.Beats < 2 ? null : new DrumBar(bar.Beats, Dynamics, natural, fill);
         return Arranger.Drums(bar.Beats, Dynamics, fill, crash);
     }
 }

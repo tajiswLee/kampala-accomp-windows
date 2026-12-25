@@ -34,6 +34,12 @@ public sealed class Player : IDisposable
     public event Action? Changed;
 
     public bool IsPlaying { get; private set; }
+    /// <summary>일시 정지 중(IsPlaying은 그대로 true). Resume()하면 멈춘 박에서 이어 감</summary>
+    public bool IsPaused { get; private set; }
+    /// <summary>연주 중에 올린 조(반음). 이번 연주에만 쓰고 곡 파일에는 저장하지 않음</summary>
+    public int LiveShift { get { lock (gate) return sched?.LiveShift ?? 0; } }
+    /// <summary>올리기로 예약한 반음 수. 다음 구간에 들어가거나 이동할 때 적용</summary>
+    public int PendingShift { get { lock (gate) return sched?.PendingShift ?? 0; } }
     /// <summary>지금 소리 나는 마디 번호(1부터), 정지 중이면 null</summary>
     public int? CurrentBar { get; private set; }
     public bool IsCountingIn { get; private set; }
@@ -67,7 +73,7 @@ public sealed class Player : IDisposable
             {
                 melodyOn = value;
                 if (sched is not null) sched.MelodyOn = value;
-                if (!value && !melodyOnly) AllNotesOff(Part.Melody);
+                if (!value && !melodyOnly) { sched?.MuteMelody(); AllNotesOff(Part.Melody); } // 이 마디에 남은 음도 버림
             }
         }
     }
@@ -132,8 +138,9 @@ public sealed class Player : IDisposable
     {
         lock (gate)
         {
-            if (IsPlaying) { sched!.Conductor.Request(bar, SwitchAtPhraseEnd); Notify(); return; }
+            if (IsPlaying && !IsPaused) { sched!.Conductor.Request(bar, SwitchAtPhraseEnd); RequestChanged(); return; }
         }
+        Stop(); // 일시 정지 중에 누르면 거기부터 새로 시작
         Start(bar, null);
     }
 
@@ -147,9 +154,10 @@ public sealed class Player : IDisposable
             if (song?.CueAt(bar) is not { } c) return false;
             cue = c;
             from = song.StartBeat(c);
-            CueBar = bar;
-            if (IsPlaying) { sched!.Conductor.Request(bar, false, from); Notify(); return true; }
+            if (IsPlaying && !IsPaused) { sched!.Conductor.Request(bar, false, from); RequestChanged(); return true; }
         }
+        Stop();
+        CueBar = bar;
         Start(bar, from);
         return cue is not null;
     }
@@ -162,10 +170,60 @@ public sealed class Player : IDisposable
         if (bar is int b) Tap(b);
     }
 
-    public void CancelJump() { lock (gate) sched?.Conductor.Cancel(); Notify(); }
+    /// <summary>연주 순서에서 다음에 나올 다른 구간으로(페달)</summary>
+    public void NextSection()
+    {
+        lock (gate)
+        {
+            if (sched?.Conductor.NextSectionBar is int bar) { sched.Conductor.Request(bar, SwitchAtPhraseEnd); RequestChanged(); }
+        }
+    }
+
+    public void CancelJump() { lock (gate) { sched?.Conductor.Cancel(); RequestChanged(); } }
+
+    /// <summary>다음 구간부터 반음 수만큼 조를 올림(연주 중에만). 같은 값을 다시 부르면 취소</summary>
+    public void RaiseKey(int semitones) { lock (gate) { if (IsPlaying && !IsEnding) sched?.RaiseKey(semitones); } Notify(); }
+
+    /// <summary>예약이 바뀐 뒤(gate 안에서): 필인과 녹색 표시를 새 예약에 맞춤</summary>
+    void RequestChanged()
+    {
+        if (sched is not null)
+        {
+            sched.RequestChanged();
+            var p = sched.Conductor.Pending;
+            CueBar = p?.FromBeat is not null ? sched.Conductor.Order[p.Index] : null; // 다른 곳으로 바꾸거나 취소하면 녹색 해제
+        }
+        Notify();
+    }
 
     /// <summary>엔딩: 현재 마디를 마치고 으뜸화음으로 끝냄</summary>
-    public void EndSong() { lock (gate) sched?.Conductor.RequestEnding(); Notify(); }
+    public void EndSong() { lock (gate) { sched?.Conductor.RequestEnding(); RequestChanged(); } }
+
+    /// <summary>일시 정지. 이미 보낸 음(150ms 앞까지)은 그대로 울리고 그 자리에서 멈춤</summary>
+    public void Pause()
+    {
+        lock (gate)
+        {
+            if (sched is null || IsPaused) return;
+            IsPaused = true;
+            foreach (var e in sched.Pause()) Engine.Push(e);
+            if (sched.LabelAt(sched.SentUntil) is int label) Show(label);
+        }
+        Notify();
+    }
+
+    /// <summary>멈춘 박에서 이어 감. 울리던 화음·멜로디는 다시 울림</summary>
+    public void Resume()
+    {
+        lock (gate)
+        {
+            if (sched is null || !IsPaused) return;
+            IsPaused = false;
+            sched.Resume(Engine.Frame + StartDelay * Engine.SampleRate);
+            TickLocked();
+        }
+        Notify();
+    }
 
     void Start(int? bar, int? fromBeat)
     {
@@ -176,6 +234,7 @@ public sealed class Player : IDisposable
             sched = new Scheduler(song, Engine.SampleRate, startFrame, bar, fromBeat, intro: IntroOn, loop: loop, countIn: CountIn,
                 tempo: tempo, dynamics: dynamics, transpose: transpose, melodyOn: melodyOn, melodyOnly: melodyOnly) { Off = OffParts() };
             IsPlaying = true;
+            IsPaused = false;
             IsEnding = false;
             TickLocked();
         }
@@ -190,6 +249,7 @@ public sealed class Player : IDisposable
             sched = null;
             Engine.Silence();
             IsPlaying = false;
+            IsPaused = false;
             IsCountingIn = false;
             IsEnding = false;
             CurrentBar = null;
@@ -215,20 +275,28 @@ public sealed class Player : IDisposable
     /// <summary>곧 울릴 음을 엔진에 보내고 화면 상태를 맞춘다. (상태가 바뀌었는지, 곡이 끝났는지)</summary>
     (bool changed, bool stop) TickLocked()
     {
-        if (sched is null) return (false, false);
+        if (sched is null || IsPaused) return (false, false);
         double now = Engine.Frame;
+        sched.CatchUp(now); // PC가 바빠 늦었으면 밀린 음을 한꺼번에 내지 않고 멈춘 만큼 뒤로 밂
         foreach (var e in sched.Due(now + Lookahead * Engine.SampleRate)) Engine.Push(e);
-        var changed = false;
-        if (sched.LabelAt(now) is int label)
-        {
-            var bar = label > 0 ? label : (int?)null;
-            if (label > 0 && label == CueBar) CueBar = null; // 시작 지점이 연주되기 시작하면 녹색 해제
-            changed = bar != CurrentBar || IsCountingIn != (label == -1) || IsEnding != (label == 0);
-            IsCountingIn = label == -1;
-            IsEnding = label == 0;
-            CurrentBar = bar;
-        }
+        var changed = shownShift != (sched.LiveShift, sched.PendingShift); // 올린 조가 적용됨
+        shownShift = (sched.LiveShift, sched.PendingShift);
+        if (sched.LabelAt(now) is int label) changed |= Show(label);
         return (changed, sched.EndFrame is double end && now >= end);
+    }
+
+    (int, int) shownShift;
+
+    /// <summary>지금 소리 나는 것(마디 번호, -1 카운트인, 0 엔딩)을 상태에 반영. 바뀌었으면 true</summary>
+    bool Show(int label)
+    {
+        var bar = label > 0 ? label : (int?)null;
+        if (label > 0 && label == CueBar) CueBar = null; // 시작 지점이 연주되기 시작하면 녹색 해제
+        var changed = bar != CurrentBar || IsCountingIn != (label == -1) || IsEnding != (label == 0);
+        IsCountingIn = label == -1;
+        IsEnding = label == 0;
+        CurrentBar = bar;
+        return changed;
     }
 
     void Notify() => Changed?.Invoke();

@@ -32,7 +32,7 @@ public sealed class Arranger
             var root = (c.Root + transpose + 120) % 12;
             var bassPc = (c.Bass + transpose + 120) % 12;
             double start = seg.StartBeat, end = seg.StartBeat + seg.Beats;
-            voicing = Voice(c.Intervals.Select(i => (root + i) % 12).ToList(), voicing);
+            voicing = Voice(c.HandIntervals.Select(i => (root + i) % 12).ToList(), voicing);
             var lh = 45 + (root + 3) % 12; // 왼손 근음 A2~G#3
 
             foreach (var n in voicing) Add(Part.Pad, n - 12, dynamics == Dynamics.Soft ? 66 : 56, start, end - start);
@@ -184,6 +184,8 @@ public sealed class Arranger
                 if (score < bestScore) { best = notes; bestScore = score; }
             }
         }
+        // 9·13화음 등은 적힌 순서대로 쌓으면 음역을 넘을 수 있음 → 음 이름 순으로 촘촘히
+        if (best.Count == 0 && !pcs.SequenceEqual(pcs.Order())) return Voice(pcs.Order().ToList(), previous);
         return best;
     }
 }

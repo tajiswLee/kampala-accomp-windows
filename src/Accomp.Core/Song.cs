@@ -29,6 +29,8 @@ public sealed class Song
     /// <summary>마디마다 악보 그림 속 칸 [x0, y0, x1, y1] (그림 크기 대비 0~1). 하나라도 없으면 null</summary>
     public List<double[]>? BarBoxes { get; init; }
     public List<Cue>? Cues { get; init; }
+    /// <summary>페르마타(늘임표)가 붙은 박. 동작은 Fermata.cs</summary>
+    public List<Fermata>? Fermatas { get; init; }
 
     public sealed class FileError(string message) : Exception(message);
 
@@ -80,7 +82,8 @@ public sealed class Song
             MelodyOn = Bool(o["melodyOn"]),
             BarBoxes = boxes,
             Cues = (o["cues"] as JsonArray)?.Select(c => new Cue(Int(c?["bar"]) ?? 1, Int(c?["beat"]), Str(c?["name"]))).ToList(),
-        };
+            Fermatas = (o["fermatas"] as JsonArray)?.Select(f => new Fermata(Int(f?["bar"]) ?? 0, Num(f?["beat"]) ?? 0, Num(f?["extra"]))).ToList(),
+        }.Validated();
     }
 
     static string? Str(JsonNode? n) => n is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
@@ -89,16 +92,51 @@ public sealed class Song
     static bool? Bool(JsonNode? n) => n is JsonValue v && v.TryGetValue<bool>(out var b) ? b : null;
     static double[] Doubles(JsonArray a) => a.Select(x => Num(x) ?? 0).ToArray();
 
-    /// <summary>사용자가 바꾼 템포·조옮김·멜로디·인트로 켜기만 파일에 다시 쓴다(사람이 쓴 파일 모양 유지). 맥과 같음</summary>
-    public static void SaveSettings(double tempo, int transpose, bool melodyOn, bool introOn, string path)
+    /// <summary>
+    /// 사용자가 바꾼 값 하나(tempo·transpose·introOn)만 파일에 다시 쓴다. 다른 값은 파일에 적힌 그대로 둠(다른 곳에서 고쳤을 수 있음).
+    /// 없던 항목은 맨 앞에 넣고, 읽을 수 없게 될 내용이면 쓰지 않고 오류를 냄. 맥 Song.save와 같음
+    /// </summary>
+    public static void SaveValue(string key, string value, string path)
     {
         var text = File.ReadAllText(path, Encoding.UTF8);
-        foreach (var (key, value) in new[] {
-            ("tempo", ((int)Math.Round(tempo, MidpointRounding.AwayFromZero)).ToString(CultureInfo.InvariantCulture)),
-            ("transpose", transpose.ToString(CultureInfo.InvariantCulture)),
-            ("melodyOn", melodyOn ? "true" : "false"), ("introOn", introOn ? "true" : "false") })
-            text = Regex.Replace(text, $"\"{key}\"\\s*:\\s*(-?[0-9.]+|true|false)", $"\"{key}\": {value}");
+        var found = Regex.Match(text, $"\"{key}\"\\s*:\\s*(-?[0-9.]+|true|false)");
+        if (found.Success) text = text[..found.Index] + $"\"{key}\": {value}" + text[(found.Index + found.Length)..];
+        else if (text.IndexOf('{') is >= 0 and var i) text = text[..(i + 1)] + $"\n  \"{key}\": {value}," + text[(i + 1)..];
+        Parse(text); // 잘못된 파일을 쓰지 않게 먼저 읽어 봄
         File.WriteAllText(path, text, new UTF8Encoding(false));
+    }
+
+    /// <summary>연주나 화면 표시 중에 앱이 멈출 수 있는 내용을 열 때 걸러 이유를 알림(자세한 검사는 check_song.py)</summary>
+    Song Validated()
+    {
+        var n = Bars.Count;
+        bool InRange(int[] r) => r.Length == 2 && 1 <= r[0] && r[0] <= r[1] && r[1] <= n;
+        static string List(IEnumerable<int> a) => $"[{string.Join(", ", a)}]";
+        if (n == 0) throw new FileError("마디가 없습니다.");
+        if (Bars.FindIndex(string.IsNullOrWhiteSpace) is >= 0 and var empty) throw new FileError($"{empty + 1}마디가 비어 있습니다.");
+        if (Order.Count == 0) throw new FileError("연주 순서(order)가 비어 있습니다.");
+        if (Order.Find(r => !InRange(r)) is { } bad) throw new FileError($"연주 순서(order)의 {List(bad)}가 맞지 않습니다. 곡은 1~{n}마디입니다.");
+        if (IntroBars is { } intro && !InRange(intro)) throw new FileError($"인트로(introBars) {List(intro)}가 맞지 않습니다. 곡은 1~{n}마디입니다.");
+        var starts = Sections.Select(s => s.Start).ToList();
+        if (starts.Any(s => s < 1 || s > n) || starts.Zip(starts.Skip(1)).Any(p => p.First >= p.Second))
+            throw new FileError($"구간(sections) 시작 마디 {List(starts)}가 순서대로가 아니거나 1~{n}마디를 벗어납니다.");
+        if (BarBoxes?.FindIndex(b => b.Length != 4) is >= 0 and var box) throw new FileError($"{box + 1}마디 칸(box)은 숫자 4개여야 합니다.");
+        if (!(Tempo >= 20 && Tempo <= 300)) throw new FileError($"템포 {Tempo}가 20~300을 벗어납니다.");
+        if (Cues?.Find(c => c.Bar < 1 || c.Bar > n) is { } cue) throw new FileError($"시작 지점(cues)의 {cue.Bar}마디가 없습니다. 곡은 1~{n}마디입니다.");
+        return this;
+    }
+
+    /// <summary>곡의 박자 = 가장 많은 마디 박 수</summary>
+    public int Meter => Enumerable.Range(1, Bars.Count).GroupBy(i => Bar(i).Beats).OrderByDescending(g => g.Count()).ThenByDescending(g => g.Key).FirstOrDefault()?.Key ?? 4;
+
+    /// <summary>
+    /// 그 마디부터 시작할 때 셀 카운트인 박 수: 박자만큼. 못갖춘마디는 남은 박만(4/4에서 1박짜리 첫 마디면 3).
+    /// 못갖춘마디 = 첫 마디, 또는 바로 앞 마디와 합쳐 한 마디가 되는 짧은 마디(중간에 2/4로 바뀐 마디는 아님)
+    /// </summary>
+    public int CountInBeats(int number)
+    {
+        int n = Bar(number).Beats, m = Meter;
+        return n < m && (number == 1 || Bar(number - 1).Beats + n == m) ? m - n : Math.Max(n, m);
     }
 
     public Cue? CueAt(int bar) => Cues?.FirstOrDefault(c => c.Bar == bar);

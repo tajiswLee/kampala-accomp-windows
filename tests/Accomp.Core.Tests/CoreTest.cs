@@ -42,12 +42,18 @@ public class CoreTest
     }
 
     [Fact]
-    public void SaveSettingsChangesOnlyValues()
+    public void SaveValueChangesOnlyOneValue()
     {
         var path = Path.GetTempFileName();
-        File.WriteAllText(path, "{\n  \"tempo\": 77,\n  \"transpose\" : 0,\n  \"melodyOn\": false,\n  \"title\": \"tempo\"\n}");
-        Song.SaveSettings(85.4, -2, true, false, path);
-        Assert.Equal("{\n  \"tempo\": 85,\n  \"transpose\": -2,\n  \"melodyOn\": true,\n  \"title\": \"tempo\"\n}", File.ReadAllText(path));
+        var text = "{\r\n  \"tempo\": 77,\r\n  \"transpose\" : 0, \"key\": \"A\", \"title\": \"tempo\", \"order\": [[1, 1]], \"bars\": [\"A .\"]\r\n}";
+        File.WriteAllText(path, text);
+        Song.SaveValue("tempo", "85", path);
+        Assert.Equal(text.Replace("77", "85"), File.ReadAllText(path));
+        Song.SaveValue("introOn", "true", path); // 없던 항목은 새로 넣음
+        Assert.True(Song.Load(path).IntroOn);
+        var before = File.ReadAllText(path);
+        Assert.Throws<Song.FileError>(() => Song.SaveValue("tempo", "7000", path)); // 읽을 수 없게 될 값은 쓰지 않음
+        Assert.Equal(before, File.ReadAllText(path));
         File.Delete(path);
     }
 

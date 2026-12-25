@@ -40,6 +40,13 @@ public partial class MainWindow : Window
     readonly Dictionary<int, Border> gridCells = [];
     readonly Dictionary<Part, ComboBox> soundCombos = [];
     readonly List<MenuItem> sectionMenuItems = [];
+    /// <summary>그날 부를 곡 순서와 거기서 연 줄</summary>
+    readonly List<SetItem> setlist = [];
+    SetItem? setItem;
+    readonly TapTempo tapTempo = new();
+    /// <summary>예배 모드: 전체 화면으로 악보만 크게(메뉴·양쪽 패널 숨김)</summary>
+    bool worship;
+    WindowState beforeWorship;
     SettingsWindow? settingsWindow;
     DynamicsHelpWindow? helpWindow;
 
@@ -63,6 +70,7 @@ public partial class MainWindow : Window
         if (Prefs.Maximized) WindowState = WindowState.Maximized;
         BuildStaticMenus();
         BuildSoundCombos();
+        setlist.AddRange(Prefs.Setlist.Select(x => new SetItem(x)));
         Score.Tapped += bar => Player.Tap(bar);
         Score.Held += bar => Player.Hold(bar);
         Loaded += (_, _) => Start();
@@ -93,6 +101,8 @@ public partial class MainWindow : Window
 
     protected override void OnClosing(CancelEventArgs e)
     {
+        if (Player.IsPlaying && !ConfirmWindow.Ask(this, "앱을 끝낼까요? 연주가 정지됩니다.", "앱 끝내기")) { e.Cancel = true; return; }
+        if (worship) SetWorship(false);
         Prefs.Maximized = WindowState == WindowState.Maximized;
         var b = WindowState == WindowState.Normal ? new Rect(Left, Top, Width, Height) : RestoreBounds;
         if (b.Width > 0) { Prefs.Width = b.Width; Prefs.Height = b.Height; }
@@ -133,8 +143,9 @@ public partial class MainWindow : Window
         if (old is not null && old.Select(i => i.Path).SequenceEqual(items.Select(i => i.Path))) return; // 그대로면 둠(선택·스크롤 유지)
         updating = true;
         SongListBox.ItemsSource = items;
-        SongListBox.SelectedItem = items.FirstOrDefault(i => SamePath(i.Path, songPath));
         updating = false;
+        ShowSetlist();
+        CheckButton.IsEnabled = items.Count > 0;
         FolderNameText.Text = folder is null ? "곡 폴더" : Nfc(Path.GetFileName(folder.TrimEnd('\\', '/')));
         SongListEmpty.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         SongListEmptyTitle.Text = folder is null ? "곡 폴더 없음" : "곡이 없습니다";
@@ -153,6 +164,116 @@ public partial class MainWindow : Window
     void SongList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (!updating && SongListBox.SelectedItem is SongItem item) Open(item.Path);
+    }
+
+    // MARK: 세트리스트
+
+    void Setlist_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!updating && SetlistBox.SelectedItem is SetItem item) OpenSetItem(item);
+    }
+
+    string? PathOf(SetItem item) =>
+        (SongListBox.ItemsSource as List<SongItem>)?.FirstOrDefault(i => string.Equals(Nfc(Path.GetFileName(i.Path)), Nfc(item.File), StringComparison.OrdinalIgnoreCase))?.Path;
+
+    void OpenSetItem(SetItem item)
+    {
+        if (PathOf(item) is { } path) { Open(path, item); return; }
+        error = $"세트리스트의 「{item.File}」을(를) 곡 폴더에서 찾지 못했습니다";
+        SelectRows();
+        Refresh();
+    }
+
+    /// <summary>세트리스트에서 지금 곡의 앞(-1)·뒤(+1) 곡. 세트리스트에서 연 곡이 아니면 +1은 첫 곡</summary>
+    SetItem? Neighbor(int step)
+    {
+        var i = setItem is null ? -1 : setlist.IndexOf(setItem);
+        return i < 0 ? (step > 0 ? setlist.FirstOrDefault() : null) : setlist.ElementAtOrDefault(i + step);
+    }
+
+    void OpenNeighbor(int step) { if (Neighbor(step) is { } item) OpenSetItem(item); }
+
+    void SetlistChanged()
+    {
+        Prefs.Setlist = setlist.Select(i => i.File).ToList();
+        Prefs.Save();
+        ShowSetlist();
+        Refresh();
+    }
+
+    /// <summary>세트리스트를 다시 그림(순서 번호, 폴더에 없는 곡 표시)</summary>
+    void ShowSetlist()
+    {
+        for (var i = 0; i < setlist.Count; i++) setlist[i].Label = (PathOf(setlist[i]) is null ? "⚠ " : $"{i + 1}. ") + setlist[i].Title;
+        updating = true;
+        SetlistBox.ItemsSource = setlist.ToList();
+        updating = false;
+        SetlistHint.Visibility = setlist.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        SelectRows();
+    }
+
+    /// <summary>지금 연 곡의 줄을 표시(세트리스트에서 열었으면 그 줄만)</summary>
+    void SelectRows()
+    {
+        var was = updating;
+        updating = true;
+        SetlistBox.SelectedItem = setItem is not null && setlist.Contains(setItem) ? setItem : null;
+        SongListBox.SelectedItem = SetlistBox.SelectedItem is not null ? null
+            : (SongListBox.ItemsSource as List<SongItem>)?.FirstOrDefault(i => SamePath(i.Path, songPath));
+        updating = was;
+    }
+
+    // 오른쪽 클릭한 줄. 목록은 오른쪽 클릭으로도 줄을 골라(곡이 열림) 버리므로 누를 때 막고 여기에 적어 둠
+    object? clickedRow;
+    protected override void OnPreviewMouseRightButtonDown(MouseButtonEventArgs e)
+    {
+        base.OnPreviewMouseRightButtonDown(e);
+        clickedRow = null;
+        for (var d = e.OriginalSource as DependencyObject; d is Visual; d = VisualTreeHelper.GetParent(d))
+            if (d is ListBoxItem row) { clickedRow = row.DataContext; e.Handled = true; return; }
+    }
+
+    void SongMenu_Opened(object sender, RoutedEventArgs e) => SongAdd.IsEnabled = clickedRow is SongItem;
+    void SongAdd_Click(object sender, RoutedEventArgs e)
+    {
+        if (clickedRow is SongItem s) { setlist.Add(new SetItem(Path.GetFileName(s.Path))); SetlistChanged(); }
+    }
+
+    void SetlistMenu_Opened(object sender, RoutedEventArgs e)
+    {
+        var i = clickedRow is SetItem s ? setlist.IndexOf(s) : -1;
+        SetUp.IsEnabled = i > 0;
+        SetDown.IsEnabled = i >= 0 && i < setlist.Count - 1;
+        SetRemove.IsEnabled = i >= 0;
+    }
+
+    void MoveSet(int d)
+    {
+        if (clickedRow is not SetItem s) return;
+        var i = setlist.IndexOf(s);
+        if (i < 0 || i + d < 0 || i + d >= setlist.Count) return;
+        setlist.RemoveAt(i);
+        setlist.Insert(i + d, s);
+        SetlistChanged();
+    }
+    void SetUp_Click(object sender, RoutedEventArgs e) => MoveSet(-1);
+    void SetDown_Click(object sender, RoutedEventArgs e) => MoveSet(1);
+    void SetRemove_Click(object sender, RoutedEventArgs e) { if (clickedRow is SetItem s && setlist.Remove(s)) SetlistChanged(); }
+    void SetClear_Click(object sender, RoutedEventArgs e) { setlist.Clear(); SetlistChanged(); }
+    void Previous_Click(object sender, RoutedEventArgs e) => OpenNeighbor(-1);
+    void Next_Click(object sender, RoutedEventArgs e) => OpenNeighbor(1);
+
+    /// <summary>예배 전 점검: 세트리스트(비었으면 곡 폴더 전체)의 곡 파일·악보 그림·마디 칸·코드와 고른 음원</summary>
+    async void Check_Click(object sender, RoutedEventArgs e)
+    {
+        var files = SongListBox.ItemsSource as List<SongItem> ?? [];
+        var targets = setlist.Count == 0 ? files.Select(f => (name: f.Name, path: (string?)f.Path)).ToList() : setlist.Select(i => (name: i.Title, path: PathOf(i))).ToList();
+        var missing = Names.PartOrder.Select(p => Choice(p, Prefs.SoundName(p))).Where(c => !Bank.Available(c)).Select(c => $"{c.Name} 파일이 없어 기본 음원으로 연주합니다").ToList();
+        CheckButton.IsEnabled = false;
+        var checks = await Task.Run(() => targets.Select(t => new SongCheck(t.name, SongChecks.Problems(t.path, FindImage))).ToList());
+        CheckButton.IsEnabled = true;
+        checks.Insert(0, new SongCheck("악기 음원", missing));
+        new CheckWindow(checks) { Owner = this }.ShowDialog();
     }
 
     /// <summary>악보 그림 찾기. 맥에서 만든 이름(한글 NFD)과 윈도우 이름(NFC)이 다를 수 있어 이름을 맞춰 다시 찾음</summary>
@@ -180,14 +301,40 @@ public partial class MainWindow : Window
         catch { return null; }
     }
 
-    void Open(string path)
+    /// <summary>두 단으로 나눌 높이. 그림을 훑어 빈 줄을 찾음</summary>
+    static double? FindSplit(BitmapSource image, IReadOnlyList<double[]> boxes)
     {
-        if (SamePath(path, songPath)) return;
-        if (Player.IsPlaying) Player.Stop();
+        try
+        {
+            var b = new FormatConvertedBitmap(image, PixelFormats.Pbgra32, null, 0);
+            int w = b.PixelWidth, h = b.PixelHeight;
+            return ScoreLayout.Split(boxes, w, h, (y0, count) =>
+            {
+                var px = new byte[w * count * 4];
+                b.CopyPixels(new Int32Rect(0, y0, w, count), px, w * 4, 0);
+                var gray = new byte[w * count];
+                for (var i = 0; i < gray.Length; i++) // 투명한 곳은 흰색으로
+                    gray[i] = (byte)Math.Min(255, (px[4 * i] * 11 + px[4 * i + 1] * 59 + px[4 * i + 2] * 30) / 100 + 255 - px[4 * i + 3]);
+                return gray;
+            });
+        }
+        catch { return null; }
+    }
+
+    void Open(string path, SetItem? item = null)
+    {
+        if (SamePath(path, songPath)) { setItem = item; SelectRows(); Refresh(); return; }
+        // 실수로 연주가 끊기지 않게 먼저 물어봄
+        if (Player.IsPlaying && !ConfirmWindow.Ask(this, $"연주를 정지하고 「{Nfc(Path.GetFileNameWithoutExtension(path))}」을(를) 열까요?", "정지하고 열기"))
+        {
+            SelectRows();
+            return;
+        }
+        Player.Stop();
         try
         {
             var s = Song.Load(path);
-            song = s; songPath = path; error = null; Notice = "";
+            song = s; songPath = path; setItem = item; error = null; Notice = "";
             score = null;
             if (s.Source is { } src)
             {
@@ -199,9 +346,7 @@ public partial class MainWindow : Window
             SetupSong();
         }
         catch (Exception e) { error = $"곡 파일을 읽지 못했습니다: {e.Message}"; }
-        updating = true;
-        SongListBox.SelectedItem = (SongListBox.ItemsSource as List<SongItem>)?.FirstOrDefault(i => SamePath(i.Path, songPath));
-        updating = false;
+        SelectRows();
         Refresh();
     }
 
@@ -225,6 +370,8 @@ public partial class MainWindow : Window
         var cues = new Dictionary<int, string>();
         foreach (var c in song.Cues ?? []) cues.TryAdd(c.Bar, c.Name ?? "");
         Score.Cues = cues;
+        Score.Fermatas = (song.Fermatas ?? []).Select(x => x.Bar).ToHashSet();
+        Score.Split = score is null ? null : FindSplit(score, Score.Boxes);
         ScoreScroll.ScrollToTop();
         Score.InvalidateMeasure();
 
@@ -266,6 +413,8 @@ public partial class MainWindow : Window
                 n.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorSecondaryBrush");
                 DockPanel.SetDock(n, Dock.Left);
                 content.Children.Add(n);
+                if (song.Fermatas?.Any(x => x.Bar == number) == true)
+                    content.Children.Add(FermataMark());
                 content.Children.Add(new TextBlock { Text = chords, FontWeight = FontWeights.Medium, TextTrimming = TextTrimming.CharacterEllipsis });
                 var cell = new Border
                 {
@@ -279,6 +428,16 @@ public partial class MainWindow : Window
             row.Children.Add(wrap);
             BarGrid.Children.Add(row);
         }
+    }
+
+    static UIElement FermataMark()
+    {
+        var d = new DrawingGroup();
+        using (var dc = d.Open()) ScoreCanvas.DrawFermata(dc, new Point(0, 0));
+        d.Freeze();
+        var i = new Image { Source = new DrawingImage(d), Width = 22, Height = 13, VerticalAlignment = VerticalAlignment.Center };
+        DockPanel.SetDock(i, Dock.Right);
+        return i;
     }
 
     internal void ChooseSongFolder()
@@ -303,7 +462,78 @@ public partial class MainWindow : Window
     void TogglePlay()
     {
         if (song is null) return;
-        if (Player.IsPlaying) Player.Stop(); else Player.Play();
+        if (Player.IsPaused) Player.Resume(); else if (Player.IsPlaying) Player.Pause(); else Player.Play();
+    }
+
+    /// <summary>탭 버튼·T 키: 박에 맞춰 세 번 이상 두드리면 그 템포로</summary>
+    void TapForTempo()
+    {
+        if (song is null || tapTempo.Tap(System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency) is not double bpm) return;
+        Player.Tempo = Math.Clamp(Math.Round(bpm), TempoMin, TempoMax);
+        Refresh();
+    }
+
+    /// <summary>K 키: 다음 구간부터 반음 → 온음 → 취소</summary>
+    void CycleKeyUp() { var n = Player.PendingShift; Player.RaiseKey(n == 0 ? 1 : n == 1 ? 2 : n); }
+
+    /// <summary>지금 연주 중인 구간 번호(0부터)</summary>
+    int? CurrentSection => song is not null && Player.CurrentBar is int b && song.Sections.FindLastIndex(s => s.Start <= b) is >= 0 and var i ? i : null;
+
+    void Perform(string name)
+    {
+        if (song is null || !Enum.TryParse<PedalAction>(name, out var action)) return;
+        switch (action)
+        {
+            case PedalAction.PlayPause: TogglePlay(); break;
+            // 멈춰 있으면 시작(이어 가기), 연주 중이면 연주 순서에서 다음에 나올 다른 구간으로
+            case PedalAction.NextSection: if (!Player.IsPlaying || Player.IsPaused) TogglePlay(); else Player.NextSection(); break;
+            case PedalAction.RepeatSection: if (Player.IsPlaying && !Player.IsPaused && CurrentSection is int i) Player.TapSection(i); break;
+            case PedalAction.Cue: if (song.Cues?.FirstOrDefault() is { } cue) Player.Hold(cue.Bar); break;
+            case PedalAction.Ending: if (Player.IsPlaying) Player.EndSong(); break;
+            case PedalAction.KeyUp: Player.RaiseKey(1); break;
+            case PedalAction.NextSong: OpenNeighbor(1); break;
+            case PedalAction.PreviousSong: OpenNeighbor(-1); break;
+        }
+    }
+
+    /// <summary>예배 모드 켜기·끄기: 작업 표시줄까지 덮는 전체 화면</summary>
+    void SetWorship(bool on)
+    {
+        if (worship == on) return;
+        worship = on;
+        if (on)
+        {
+            beforeWorship = WindowState;
+            WindowState = WindowState.Normal; // 최대화된 채로 테두리를 없애면 작업 표시줄이 남음
+            WindowStyle = WindowStyle.None;
+            ResizeMode = ResizeMode.NoResize;
+            WindowState = WindowState.Maximized;
+        }
+        else
+        {
+            WindowStyle = WindowStyle.SingleBorderWindow;
+            ResizeMode = ResizeMode.CanResize;
+            WindowState = beforeWorship;
+        }
+        ApplyPanels();
+        Refresh();
+    }
+
+    ScoreFit CurrentFit => Enum.TryParse<ScoreFit>(Prefs.ScoreFit, out var f) ? f : ScoreFit.Width;
+
+    void SetFit(ScoreFit f)
+    {
+        Prefs.ScoreFit = f.ToString();
+        Prefs.Save();
+        ScoreScroll.ScrollToTop();
+        Refresh();
+    }
+
+    void ScoreScroll_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        Score.ViewHeight = ScoreScroll.ActualHeight;
+        Score.InvalidateMeasure();
+        Score.InvalidateVisual();
     }
 
     void StepDynamics(int d)
@@ -326,29 +556,23 @@ public partial class MainWindow : Window
     {
         if (song is null || Player.IsPlaying) return; // 재생 중 바꾸면 이미 예약된 마디와 섞임
         Player.Transpose += d;
-        Save();
+        Write("조옮김", "transpose", Player.Transpose.ToString(CultureInfo.InvariantCulture));
         Refresh();
     }
 
-    /// <summary>조옮김·인트로를 곡 파일에 씀. 템포는 파일에 저장된 값을 그대로 둠("템포 저장"으로만 바뀜, 맥과 같음)</summary>
-    void Save()
+    /// <summary>바꾼 값 하나만 곡 파일에 씀(템포는 "템포 저장"으로만, 맥과 같음). 실패하면 알림</summary>
+    bool Write(string title, string key, string value)
     {
-        if (song is null || songPath is null) return;
-        try { Song.SaveSettings(song.Tempo, Player.Transpose, Player.MelodyOn, Player.IntroOn, songPath); }
-        catch (Exception e) { error = $"곡 파일에 쓰지 못했습니다: {e.Message}"; }
+        if (songPath is null) return false;
+        try { Song.SaveValue(key, value, songPath); error = null; return true; }
+        catch (Exception e) { error = $"{title}을(를) 곡 파일에 저장하지 못했습니다: {e.Message}"; return false; }
     }
 
     void SaveTempo()
     {
-        if (song is null || songPath is null || !TempoChanged) return;
-        var tempo = Math.Round(Player.Tempo);
-        try
-        {
-            Song.SaveSettings(tempo, Player.Transpose, Player.MelodyOn, Player.IntroOn, songPath);
-            song.Tempo = tempo;
-            Notice = $"템포 {(int)tempo} 저장함";
-        }
-        catch (Exception e) { error = $"템포를 저장하지 못했습니다: {e.Message}"; }
+        if (song is null || !TempoChanged) return;
+        var tempo = (int)Math.Round(Player.Tempo);
+        if (Write("템포", "tempo", tempo.ToString(CultureInfo.InvariantCulture))) { song.Tempo = tempo; Notice = $"템포 {tempo} 저장함"; }
         Refresh();
     }
 
@@ -448,6 +672,16 @@ public partial class MainWindow : Window
             MenuBoxStyle.Items.Add(m);
             BoxStyleCombo.Items.Add(new ComboBoxItem { Content = Names.Of(b), Tag = b });
         }
+        foreach (var fit in Enum.GetValues<ScoreFit>())
+        {
+            var m = new MenuItem { Header = Names.Of(fit), Tag = fit };
+            m.Click += (_, _) => SetFit(fit);
+            MenuScoreFit.Items.Add(m);
+            var b = new RadioButton { Content = Names.Of(fit), Tag = fit, GroupName = "Fit", FontSize = 12, Focusable = false, Style = (Style)FindResource("Segment"),
+                ToolTip = fit switch { ScoreFit.Width => "창 너비에 맞춰 크게(휠로 넘김)", ScoreFit.Page => "악보 전체를 한 화면에", _ => "악보를 위아래로 나눠 양옆에 놓음(넘기지 않고 크게)" } };
+            b.Checked += (_, _) => { if (!updating) SetFit(fit); };
+            FitBox.Children.Add(b);
+        }
         foreach (var d in Enum.GetValues<Dynamics>())
         {
             var r = d switch { Dynamics.Soft => DynSoft, Dynamics.Normal => DynNormal, _ => DynFull };
@@ -490,10 +724,13 @@ public partial class MainWindow : Window
 
     void ApplyPanels()
     {
-        SidebarColumn.Width = new GridLength(Prefs.ShowSidebar ? sidebarWidth : 0);
-        Sidebar.Visibility = SidebarSplitter.Visibility = Prefs.ShowSidebar ? Visibility.Visible : Visibility.Collapsed;
-        InspectorColumn.Width = new GridLength(Prefs.ShowInspector ? inspectorWidth : 0);
-        Inspector.Visibility = InspectorSplitter.Visibility = Prefs.ShowInspector ? Visibility.Visible : Visibility.Collapsed;
+        bool side = Prefs.ShowSidebar && !worship, right = Prefs.ShowInspector && !worship;
+        SidebarColumn.Width = new GridLength(side ? sidebarWidth : 0);
+        Sidebar.Visibility = SidebarSplitter.Visibility = side ? Visibility.Visible : Visibility.Collapsed;
+        InspectorColumn.Width = new GridLength(right ? inspectorWidth : 0);
+        Inspector.Visibility = InspectorSplitter.Visibility = right ? Visibility.Visible : Visibility.Collapsed;
+        MenuBar.Visibility = worship ? Visibility.Collapsed : Visibility.Visible;
+        SidebarButton.IsEnabled = InspectorButton.IsEnabled = !worship;
         SidebarButton.ToolTip = Prefs.ShowSidebar ? "곡 목록 접기" : "곡 목록 펼치기";
         InspectorButton.ToolTip = Prefs.ShowInspector ? "오른쪽 패널 접기" : "오른쪽 패널 펼치기";
         MenuSidebar.IsChecked = Prefs.ShowSidebar;
@@ -502,6 +739,7 @@ public partial class MainWindow : Window
 
     void ToggleSidebar()
     {
+        if (worship) return;
         if (Prefs.ShowSidebar && SidebarColumn.ActualWidth > 40) sidebarWidth = SidebarColumn.ActualWidth;
         Prefs.ShowSidebar = !Prefs.ShowSidebar;
         ApplyPanels();
@@ -509,6 +747,7 @@ public partial class MainWindow : Window
 
     void ToggleInspector()
     {
+        if (worship) return;
         if (Prefs.ShowInspector && InspectorColumn.ActualWidth > 40) inspectorWidth = InspectorColumn.ActualWidth;
         Prefs.ShowInspector = !Prefs.ShowInspector;
         ApplyPanels();
@@ -519,10 +758,11 @@ public partial class MainWindow : Window
     string PositionLabel()
     {
         if (song is null) return "—";
-        if (Player.IsCountingIn) return "카운트…";
-        if (Player.IsEnding) return "엔딩";
-        if (Player.CurrentBar is not int bar) return Player.IsPlaying ? "…" : "정지";
-        return $"{song.SectionName(bar)} · {bar}마디";
+        var paused = Player.IsPaused ? "일시 정지 · " : "";
+        if (Player.IsCountingIn) return paused + "카운트…";
+        if (Player.IsEnding) return paused + "엔딩";
+        if (Player.CurrentBar is not int bar) return Player.IsPlaying ? paused + "…" : "정지";
+        return $"{paused}{song.SectionName(bar)} · {bar}마디";
     }
 
     string? PendingLabel(Conductor? c)
@@ -563,16 +803,38 @@ public partial class MainWindow : Window
         }
         else
         {
-            var key = Names.KeyName(song.Key, Player.Transpose);
-            var shift = Player.Transpose == 0 ? "" : $" ({Player.Transpose:+0;-0})";
+            var n = Player.Transpose + Player.LiveShift;
+            var key = Names.KeyName(song.Key, n);
+            var shift = n == 0 ? "" : $" ({n:+0;-0})";
             TitleText.Text = song.Title;
             SubtitleText.Text = $"{key}조{shift} · {song.Bars.Count}마디";
             Title = $"{song.Title} — kampala-반주앱";
         }
 
         // 도구 줄
-        PlayButton.Content = playing ? "" : "";
-        PlayButton.ToolTip = playing ? "정지 (스페이스)" : "재생 (스페이스)";
+        var paused = Player.IsPaused;
+        PlayButton.Content = playing && !paused ? "\uE769" : "\uE768";
+        PlayButton.ToolTip = !playing ? "재생 (스페이스)" : paused ? "멈춘 곳에서 이어서 재생 (스페이스)" : "일시 정지 (스페이스)";
+        StopButton.IsEnabled = playing;
+        KeepAwake.Set(playing || worship);
+        WorshipButton.IsEnabled = has || worship;
+        WorshipButton.Content = worship ? "\uE73F" : "\uE740";
+        WorshipButton.ToolTip = worship ? "예배 모드 끝내기 (F11)" : "예배 모드: 전체 화면에 악보만 크게 (F11)";
+        var raise = Player.PendingShift;
+        KeyUpButton.IsEnabled = playing;
+        KeyUpButton.Content = raise == 0 ? "조 올리기 ▾" : $"조 +{raise} 예약 ▾";
+        RaiseCancel.IsEnabled = raise != 0;
+        KeyUpText.Text = song is null || raise == 0 ? "" : $"↑ 다음 구간부터 {Names.KeyName(song.Key, Player.Transpose + Player.LiveShift + raise)}조";
+        SetNav.Visibility = setlist.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        PreviousButton.IsEnabled = Neighbor(-1) is not null;
+        PreviousButton.ToolTip = Neighbor(-1) is { } prev ? $"이전 곡: {prev.Title}" : "세트리스트의 끝입니다";
+        NextButton.IsEnabled = Neighbor(1) is not null;
+        NextButton.ToolTip = Neighbor(1) is { } n1 ? $"다음 곡: {n1.Title}" : "세트리스트의 끝입니다";
+        // 예약이 있으면 안내가 가려지지 않게 화살표만
+        NextButton.Content = Neighbor(1) is { } next && raise == 0 && Player.Conductor?.Pending is null ? new TextBlock { Text = $"다음: {next.Title} ›", TextTrimming = TextTrimming.CharacterEllipsis } : "›";
+        FitBox.Visibility = score is not null ? Visibility.Visible : Visibility.Collapsed;
+        foreach (RadioButton b in FitBox.Children) b.IsChecked = (ScoreFit)b.Tag == CurrentFit;
+        foreach (MenuItem m in MenuScoreFit.Items) m.IsChecked = (ScoreFit)m.Tag == CurrentFit;
         PlayButton.IsEnabled = has;
         EndingButton.IsEnabled = playing;
         LoopButton.IsChecked = Player.Loop;
@@ -597,12 +859,7 @@ public partial class MainWindow : Window
         EmptyFolderButton.Visibility = Prefs.SongFolder is null ? Visibility.Visible : Visibility.Collapsed;
         EmptyError.Text = error ?? "";
 
-        int? currentSection = null;
-        if (song is not null && Player.CurrentBar is int cb)
-        {
-            var idx = song.Sections.FindLastIndex(s => s.Start <= cb);
-            if (idx >= 0) currentSection = idx;
-        }
+        var currentSection = CurrentSection;
         for (var i = 0; i < SectionButtons.Children.Count; i++)
             if (SectionButtons.Children[i] is ToggleButton t) t.IsChecked = currentSection == i;
         SwitchBarEnd.IsChecked = !Player.SwitchAtPhraseEnd;
@@ -613,6 +870,7 @@ public partial class MainWindow : Window
         Score.CueChosenBar = Player.CueBar;
         Score.Look = CurrentBoxStyle;
         Score.ScoreOpacity = Prefs.ScoreOpacity;
+        if (Score.Fit != CurrentFit) { Score.Fit = CurrentFit; Score.InvalidateMeasure(); }
         Score.InvalidateVisual();
         foreach (var (bar, cell) in gridCells)
         {
@@ -667,7 +925,11 @@ public partial class MainWindow : Window
     void MenuPlay_Opened(object sender, RoutedEventArgs e)
     {
         var has = song is not null;
-        MenuPlayStop.Header = Player.IsPlaying ? "정지" : "재생";
+        MenuPlayStop.Header = !Player.IsPlaying ? "재생" : Player.IsPaused ? "이어서 재생" : "일시 정지";
+        MenuStop.IsEnabled = MenuKeyUp.IsEnabled = Player.IsPlaying;
+        MenuTap.IsEnabled = has;
+        MenuPrevious.IsEnabled = Neighbor(-1) is not null;
+        MenuNext.IsEnabled = Neighbor(1) is not null;
         MenuPlayStop.IsEnabled = has;
         MenuEnding.IsEnabled = Player.IsPlaying;
         MenuLoop.IsChecked = Player.Loop;
@@ -686,6 +948,9 @@ public partial class MainWindow : Window
         var key = e.Key switch { Key.System => e.SystemKey, Key.ImeProcessed => e.ImeProcessedKey, _ => e.Key };
         var mods = Keyboard.Modifiers;
         var handled = true;
+        // 누르고 있어도 한 번만(템포 [ ] 는 반복). 반복 신호도 처리한 것으로 해 목록·버튼으로 넘어가지 않게 함
+        var repeat = e.IsRepeat && key is not (Key.OemCloseBrackets or Key.OemOpenBrackets);
+        void Once(Action a) { if (!repeat) a(); }
         if (mods == ModifierKeys.Control)
         {
             switch (key)
@@ -693,27 +958,34 @@ public partial class MainWindow : Window
                 case Key.O: ChooseSongFolder(); break;
                 case Key.S: SaveTempo(); break;
                 case Key.OemComma: OpenSettings(); break;
+                case Key.Left: Once(() => OpenNeighbor(-1)); break;
+                case Key.Right: Once(() => OpenNeighbor(1)); break;
                 default: handled = false; break;
             }
         }
         else if (mods == (ModifierKeys.Control | ModifierKeys.Shift) && key == Key.O) ChooseSongFile();
         else if (mods == (ModifierKeys.Control | ModifierKeys.Alt) && key == Key.S) ToggleSidebar();
         else if (mods == (ModifierKeys.Control | ModifierKeys.Alt) && key == Key.I) ToggleInspector();
-        else if (mods == ModifierKeys.None)
+        else if (mods == ModifierKeys.None && key == Key.F11) Once(() => { if (song is not null || worship) SetWorship(!worship); });
+        else if (mods == ModifierKeys.None && song is not null)
         {
             switch (key)
             {
-                case Key.Space: TogglePlay(); break;
-                case Key.E: Player.EndSong(); break;
-                case Key.L: ToggleLoop(); break;
-                case Key.Escape: Player.CancelJump(); break;
-                case Key.M: ToggleMelody(); break;
+                case Key.Space: Once(TogglePlay); break;
+                case Key.E: Once(() => { if (Player.IsPlaying) Player.EndSong(); }); break;
+                case Key.L: Once(ToggleLoop); break;
+                case Key.Escape: Once(() => { if (Player.Conductor?.Pending is not null) Player.CancelJump(); else SetWorship(false); }); break;
+                case Key.M: Once(ToggleMelody); break;
+                case Key.T: Once(TapForTempo); break;
+                case Key.K: Once(CycleKeyUp); break;
+                case Key.Right or Key.PageDown: Once(() => Perform(Prefs.RightPedal)); break;
+                case Key.Left or Key.PageUp: Once(() => Perform(Prefs.LeftPedal)); break;
                 case Key.OemCloseBrackets: NudgeTempo(1); break;
                 case Key.OemOpenBrackets: NudgeTempo(-1); break;
-                case Key.Up: StepDynamics(1); break;
-                case Key.Down: StepDynamics(-1); break;
-                case >= Key.D1 and <= Key.D9: Player.TapSection(key - Key.D1); break;
-                case >= Key.NumPad1 and <= Key.NumPad9: Player.TapSection(key - Key.NumPad1); break;
+                case Key.Up: Once(() => StepDynamics(1)); break;
+                case Key.Down: Once(() => StepDynamics(-1)); break;
+                case >= Key.D1 and <= Key.D9: Once(() => Player.TapSection(key - Key.D1)); break;
+                case >= Key.NumPad1 and <= Key.NumPad9: Once(() => Player.TapSection(key - Key.NumPad1)); break;
                 default: handled = false; break;
             }
         }
@@ -724,6 +996,19 @@ public partial class MainWindow : Window
     // MARK: 버튼·메뉴
 
     void PlayStop_Click(object sender, RoutedEventArgs e) => TogglePlay();
+    void Stop_Click(object sender, RoutedEventArgs e) => Player.Stop();
+    void Tap_Click(object sender, RoutedEventArgs e) => TapForTempo();
+    void KeyUp_Click(object sender, RoutedEventArgs e) => CycleKeyUp();
+    void KeyUpMenu_Click(object sender, RoutedEventArgs e)
+    {
+        KeyUpButton.ContextMenu!.PlacementTarget = KeyUpButton;
+        KeyUpButton.ContextMenu.Placement = PlacementMode.Bottom;
+        KeyUpButton.ContextMenu.IsOpen = true;
+    }
+    void Raise1_Click(object sender, RoutedEventArgs e) { if (Player.PendingShift != 1) Player.RaiseKey(1); }
+    void Raise2_Click(object sender, RoutedEventArgs e) { if (Player.PendingShift != 2) Player.RaiseKey(2); }
+    void RaiseCancel_Click(object sender, RoutedEventArgs e) => Player.RaiseKey(Player.PendingShift);
+    void Worship_Click(object sender, RoutedEventArgs e) => SetWorship(!worship);
     void Ending_Click(object sender, RoutedEventArgs e) => Player.EndSong();
     void LoopButton_Click(object sender, RoutedEventArgs e) { Player.Loop = LoopButton.IsChecked == true; Refresh(); }
     void MenuLoop_Click(object sender, RoutedEventArgs e) { Player.Loop = MenuLoop.IsChecked; Refresh(); }
@@ -776,7 +1061,7 @@ public partial class MainWindow : Window
     }
 
     void CountIn_Click(object sender, RoutedEventArgs e) { Player.CountIn = CountInSwitch.IsChecked == true; Refresh(); }
-    void Intro_Click(object sender, RoutedEventArgs e) { Player.IntroOn = IntroSwitch.IsChecked == true; Save(); Refresh(); }
+    void Intro_Click(object sender, RoutedEventArgs e) { Player.IntroOn = IntroSwitch.IsChecked == true; Write("인트로", "introOn", Player.IntroOn ? "true" : "false"); Refresh(); }
 
     void BoxStyleCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {

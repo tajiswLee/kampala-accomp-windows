@@ -25,12 +25,15 @@
             </MenuItem>
             <MenuItem Header="보기(_V)">
                 <MenuItem x:Name="MenuBoxStyle" Header="마디 칸 모양" />
+                <MenuItem x:Name="MenuScoreFit" Header="악보 맞춤" />
+                <MenuItem x:Name="MenuWorship" Header="예배 모드" InputGestureText="F11" Click="Worship_Click" />
                 <Separator />
                 <MenuItem x:Name="MenuSidebar" Header="곡 목록" IsCheckable="True" InputGestureText="Ctrl+Alt+S" Click="ToggleSidebar_Click" />
                 <MenuItem x:Name="MenuInspector" Header="오른쪽 패널" IsCheckable="True" InputGestureText="Ctrl+Alt+I" Click="ToggleInspector_Click" />
             </MenuItem>
             <MenuItem Header="연주(_P)" x:Name="MenuPlay" SubmenuOpened="MenuPlay_Opened">
                 <MenuItem x:Name="MenuPlayStop" Header="재생" InputGestureText="Space" Click="PlayStop_Click" />
+                <MenuItem x:Name="MenuStop" Header="정지" Click="Stop_Click" />
                 <MenuItem x:Name="MenuEnding" Header="엔딩" InputGestureText="E" Click="Ending_Click" />
                 <MenuItem x:Name="MenuLoop" Header="구간 반복" IsCheckable="True" InputGestureText="L" Click="MenuLoop_Click" />
                 <MenuItem x:Name="MenuCancel" Header="예약 취소" InputGestureText="Esc" Click="Cancel_Click" />
@@ -38,6 +41,11 @@
                 <MenuItem x:Name="MenuMelody" Header="가이드 멜로디" IsCheckable="True" InputGestureText="M" Click="MenuMelody_Click" />
                 <MenuItem x:Name="MenuTempoUp" Header="템포 올리기" InputGestureText="]" Click="TempoUp_Click" />
                 <MenuItem x:Name="MenuTempoDown" Header="템포 내리기" InputGestureText="[" Click="TempoDown_Click" />
+                <MenuItem x:Name="MenuTap" Header="탭 템포" InputGestureText="T" Click="Tap_Click" />
+                <MenuItem x:Name="MenuKeyUp" Header="다음 구간부터 조 올리기 (반음 → 온음 → 취소)" InputGestureText="K" Click="KeyUp_Click" />
+                <Separator />
+                <MenuItem x:Name="MenuPrevious" Header="세트리스트 이전 곡" InputGestureText="Ctrl+←" Click="Previous_Click" />
+                <MenuItem x:Name="MenuNext" Header="세트리스트 다음 곡" InputGestureText="Ctrl+→" Click="Next_Click" />
                 <Separator x:Name="MenuSectionsSeparator" />
             </MenuItem>
             <MenuItem Header="도움말(_H)">
@@ -53,19 +61,21 @@
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <DockPanel VerticalAlignment="Center">
                     <Button x:Name="SidebarButton" Style="{StaticResource IconButton}" Content="&#xE8A0;" Click="ToggleSidebar_Click" ToolTip="곡 목록 접기" />
                     <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
                         <TextBlock x:Name="TitleText" Text="kampala-반주앱" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                         <TextBlock x:Name="SubtitleText" Text="곡을 고르세요" Style="{StaticResource Caption}" TextWrapping="NoWrap" />
                     </StackPanel>
-                </StackPanel>
+                </DockPanel>
 
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0">
                     <Button x:Name="PlayButton" Style="{DynamicResource AccentButtonStyle}" FontFamily="{StaticResource IconFont}"
                             Content="&#xE768;" Width="44" Padding="0,7" Click="PlayStop_Click" ToolTip="재생 (스페이스)" />
+                    <Button x:Name="StopButton" FontFamily="{StaticResource IconFont}" Content="&#xE71A;" Width="40" Padding="0,7" Margin="6,0,0,0"
+                            Click="Stop_Click" ToolTip="정지. 다음 재생은 처음부터" />
                     <Button x:Name="EndingButton" Content="엔딩" Margin="6,0,0,0" Click="Ending_Click" ToolTip="이 마디를 마치고 엔딩 (E)" />
                     <ToggleButton x:Name="LoopButton" Content="구간 반복" Margin="6,0,0,0" Click="LoopButton_Click" ToolTip="지금 구간을 반복 (L)" />
                     <Button x:Name="CancelButton" Content="예약 취소" Margin="6,0,0,0" Click="Cancel_Click" ToolTip="예약한 이동을 취소 (Esc)" />
@@ -89,9 +99,11 @@
                             <TextBlock Text=" BPM" FontSize="11" VerticalAlignment="Bottom" Margin="0,0,0,1" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                         </StackPanel>
                         <Button x:Name="TempoUpButton" Style="{StaticResource IconButton}" Content="&#xE710;" Click="TempoUp_Click" ToolTip="템포 1 올리기" />
+                        <Button x:Name="TapButton" Content="탭" Margin="6,0,0,0" Click="Tap_Click" ToolTip="박에 맞춰 세 번 이상 누르면 그 템포로 바뀜 (T)" />
                         <Button x:Name="SaveTempoButton" Content="템포 저장" Margin="6,0,0,0" Click="SaveTempo_Click" ToolTip="지금 템포를 곡 파일(json)의 tempo에 씁니다 (Ctrl+S)" />
                     </StackPanel>
-                    <Button x:Name="InspectorButton" Style="{StaticResource IconButton}" Content="&#xE8A0;" Margin="14,0,0,0" Click="ToggleInspector_Click" ToolTip="오른쪽 패널 접기">
+                    <Button x:Name="WorshipButton" Style="{StaticResource IconButton}" Content="&#xE740;" Margin="14,0,0,0" Click="Worship_Click" ToolTip="예배 모드: 전체 화면에 악보만 크게 (F11)" />
+                    <Button x:Name="InspectorButton" Style="{StaticResource IconButton}" Content="&#xE8A0;" Margin="6,0,0,0" Click="ToggleInspector_Click" ToolTip="오른쪽 패널 접기">
                         <Button.LayoutTransform>
                             <ScaleTransform ScaleX="-1" />
                         </Button.LayoutTransform>
@@ -113,24 +125,52 @@
             <Grid x:Name="Sidebar" Grid.Column="0" Background="{DynamicResource LayerFillColorDefaultBrush}">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
-                <TextBlock x:Name="FolderNameText" Text="곡 폴더" Style="{StaticResource SectionHeader}" Margin="14,10,10,4" TextTrimming="CharacterEllipsis" />
-                <ListBox x:Name="SongListBox" Grid.Row="1" BorderThickness="0" Background="Transparent" Margin="4,0"
+                <!-- 세트리스트: 그날 부를 곡 순서. 오른쪽 클릭으로 순서 바꾸기·빼기 -->
+                <StackPanel>
+                    <TextBlock Text="세트리스트" Style="{StaticResource SectionHeader}" Margin="14,10,10,4" />
+                    <TextBlock x:Name="SetlistHint" Text="아래 곡을 오른쪽 클릭해 추가하세요" Style="{StaticResource Caption}" Margin="14,0,10,4" />
+                    <ListBox x:Name="SetlistBox" BorderThickness="0" Background="Transparent" Margin="4,0" MaxHeight="260" Focusable="False"
+                             SelectionChanged="Setlist_SelectionChanged" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding Label}" ToolTip="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                        <ListBox.ContextMenu>
+                            <ContextMenu x:Name="SetlistMenu" Opened="SetlistMenu_Opened">
+                                <MenuItem x:Name="SetUp" Header="위로" Click="SetUp_Click" />
+                                <MenuItem x:Name="SetDown" Header="아래로" Click="SetDown_Click" />
+                                <MenuItem x:Name="SetRemove" Header="세트리스트에서 빼기" Click="SetRemove_Click" />
+                                <Separator />
+                                <MenuItem Header="세트리스트 비우기" Click="SetClear_Click" />
+                            </ContextMenu>
+                        </ListBox.ContextMenu>
+                    </ListBox>
+                </StackPanel>
+                <TextBlock x:Name="FolderNameText" Grid.Row="1" Text="곡 폴더" Style="{StaticResource SectionHeader}" Margin="14,10,10,4" TextTrimming="CharacterEllipsis" />
+                <ListBox x:Name="SongListBox" Grid.Row="2" BorderThickness="0" Background="Transparent" Margin="4,0"
                          SelectionChanged="SongList_SelectionChanged" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                     <ListBox.ItemTemplate>
                         <DataTemplate>
                             <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
                         </DataTemplate>
                     </ListBox.ItemTemplate>
+                    <ListBox.ContextMenu>
+                        <ContextMenu x:Name="SongMenu" Opened="SongMenu_Opened">
+                            <MenuItem x:Name="SongAdd" Header="세트리스트에 추가" Click="SongAdd_Click" />
+                        </ContextMenu>
+                    </ListBox.ContextMenu>
                 </ListBox>
-                <StackPanel x:Name="SongListEmpty" Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="16">
+                <StackPanel x:Name="SongListEmpty" Grid.Row="2" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="16">
                     <TextBlock FontFamily="{StaticResource IconFont}" Text="&#xE8B7;" FontSize="28" HorizontalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                     <TextBlock x:Name="SongListEmptyTitle" Text="곡 폴더 없음" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,8,0,2" />
                     <TextBlock x:Name="SongListEmptyText" Text="아래 버튼으로 곡 폴더를 고르세요" Style="{StaticResource Caption}" TextAlignment="Center" />
                 </StackPanel>
-                <DockPanel Grid.Row="2" Margin="8,6,8,8" LastChildFill="False">
+                <DockPanel Grid.Row="3" Margin="8,6,8,8" LastChildFill="False">
                     <Button DockPanel.Dock="Left" Click="ChooseSongFolder_Click" Padding="8,4">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock FontFamily="{StaticResource IconFont}" Text="&#xE8B7;" VerticalAlignment="Center" Margin="0,0,6,0" />
@@ -138,6 +178,8 @@
                         </StackPanel>
                     </Button>
                     <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE72C;" Click="Reload_Click" ToolTip="곡 목록 새로 고침" />
+                    <Button x:Name="CheckButton" DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE9D5;" Margin="0,0,4,0" Click="Check_Click"
+                            ToolTip="예배 전 점검: 곡 파일·악보 그림·음원을 미리 확인(세트리스트가 비었으면 모든 곡)" />
                 </DockPanel>
             </Grid>
             <GridSplitter x:Name="SidebarSplitter" Grid.Column="1" Width="1" HorizontalAlignment="Center" VerticalAlignment="Stretch"
@@ -153,6 +195,17 @@
                 <Border x:Name="SectionBar" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}" Padding="14,7">
                     <DockPanel>
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                            <!-- 연주 중 다음 구간(또는 이동한 곳)부터 조를 올림. 이번 연주에만 적용 -->
+                            <Button x:Name="KeyUpButton" Content="조 올리기 ▾" FontSize="12" Padding="9,4" Margin="0,0,14,0" Focusable="False" Click="KeyUpMenu_Click"
+                                    ToolTip="연주 중 다음 구간(또는 이동한 곳)부터 조를 올림. 이번 연주에만 적용 (K: 반음 → 온음 → 취소)">
+                                <Button.ContextMenu>
+                                    <ContextMenu>
+                                        <MenuItem Header="다음 구간부터 반음 올리기" Click="Raise1_Click" />
+                                        <MenuItem Header="다음 구간부터 온음 올리기" Click="Raise2_Click" />
+                                        <MenuItem x:Name="RaiseCancel" Header="올리기 취소" Click="RaiseCancel_Click" />
+                                    </ContextMenu>
+                                </Button.ContextMenu>
+                            </Button>
                             <TextBlock Text="이동 시점" Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="0,0,8,0" />
                             <RadioButton x:Name="SwitchBarEnd" Style="{StaticResource Segment}" GroupName="Switch" Content="마디 끝" FontSize="12" Checked="SwitchAt_Checked" />
                             <RadioButton x:Name="SwitchPhraseEnd" Style="{StaticResource Segment}" GroupName="Switch" Content="프레이즈 끝" FontSize="12" Checked="SwitchAt_Checked" />
@@ -163,7 +216,7 @@
                     </DockPanel>
                 </Border>
 
-                <ScrollViewer x:Name="ScoreScroll" Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" Background="White">
+                <ScrollViewer x:Name="ScoreScroll" Focusable="False" Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" Background="White" SizeChanged="ScoreScroll_SizeChanged">
                     <local:ScoreCanvas x:Name="Score" />
                 </ScrollViewer>
                 <ScrollViewer x:Name="GridScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="12">
@@ -178,12 +231,18 @@
                 </StackPanel>
 
                 <Border x:Name="StatusBar" Grid.Row="2" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
-                        Background="{DynamicResource LayerFillColorDefaultBrush}" Padding="14,0" Height="30">
-                    <DockPanel VerticalAlignment="Center">
-                        <TextBlock x:Name="PositionText" Text="—" FontWeight="SemiBold" Margin="0,0,14,0" />
-                        <TextBlock x:Name="PendingText" Foreground="#E07B00" TextTrimming="CharacterEllipsis" />
-                        <TextBlock x:Name="NoticeText" DockPanel.Dock="Right" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis"
+                        Background="{DynamicResource LayerFillColorDefaultBrush}" Padding="14,0" Height="36">
+                    <DockPanel>
+                        <TextBlock x:Name="PositionText" Text="—" FontWeight="SemiBold" Margin="0,0,14,0" VerticalAlignment="Center" />
+                        <TextBlock x:Name="KeyUpText" Foreground="#7D3BBF" Margin="0,0,14,0" VerticalAlignment="Center" />
+                        <StackPanel x:Name="FitBox" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0" />
+                        <StackPanel x:Name="SetNav" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                            <Button x:Name="PreviousButton" Content="‹" Padding="9,2" Focusable="False" Click="Previous_Click" />
+                            <Button x:Name="NextButton" Content="›" Padding="9,2" Margin="4,0,0,0" MaxWidth="220" Focusable="False" Click="Next_Click" />
+                        </StackPanel>
+                        <TextBlock x:Name="NoticeText" DockPanel.Dock="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="420"
                                    Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                        <TextBlock x:Name="PendingText" Foreground="#E07B00" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                     </DockPanel>
                 </Border>
             </Grid>

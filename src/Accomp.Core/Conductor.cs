@@ -8,6 +8,8 @@ public sealed class Conductor
 {
     public abstract record Step
     {
+        /// <summary>마디 번호(엔딩이면 null)</summary>
+        public int? BarNumber => this switch { Bar b => b.Number, Partial p => p.Number, _ => null };
         public sealed record Bar(int Number) : Step;
         /// <summary>시작 지점: 마디를 그 박(0부터)부터만. 1박(0)이어도 이것(재생기가 앞 쉼표를 건너뜀)</summary>
         public sealed record Partial(int Number, int From) : Step;
@@ -92,6 +94,18 @@ public sealed class Conductor
         var section = Song.SectionName(Order[i]);
         while (i + 1 < Order.Count && Order[i + 1] == Order[i] + 1 && Song.SectionName(Order[i + 1]) == section) i++;
         return i + 1 < Order.Count ? Song.SectionName(Order[i + 1]) : "끝";
+    }
+
+    /// <summary>연주 순서에서 지금 마디 뒤에 처음 나오는 다른 구간의 마디(없으면 null). 페달 "다음 구간으로"</summary>
+    public int? NextSectionBar
+    {
+        get
+        {
+            if (Index < 0) return Order.Count > 0 ? Order[0] : null;
+            if (Index >= Order.Count) return null;
+            var now = Song.SectionName(Order[Index]);
+            return Order.Skip(Index + 1).Cast<int?>().FirstOrDefault(b => Song.SectionName(b!.Value) != now);
+        }
     }
 
     public (int start, int end) SectionRange(int bar)

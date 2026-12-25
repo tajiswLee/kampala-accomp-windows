@@ -34,6 +34,13 @@ public sealed class Prefs
     public double MelodyVolume { get; set; } = 1;
     public double ScoreOpacity { get; set; } = 0.6;
     public string BoxStyle { get; set; } = nameof(Win.BoxStyle.Thin);
+    /// <summary>악보 맞춤: 너비·한눈에·두 단</summary>
+    public string ScoreFit { get; set; } = nameof(Core.ScoreFit.Width);
+    /// <summary>페달 동작: 오른쪽(→·Page Down), 왼쪽(←·Page Up)</summary>
+    public string RightPedal { get; set; } = nameof(PedalAction.NextSection);
+    public string LeftPedal { get; set; } = nameof(PedalAction.RepeatSection);
+    /// <summary>그날 부를 곡 순서(파일 이름)</summary>
+    public List<string> Setlist { get; set; } = [];
     /// <summary>악기 라이브러리 폴더. 비어 있으면 기본 폴더</summary>
     public string SoundBankFolder { get; set; } = "";
     /// <summary>true면 새 기본 건반(Salamander, 12/16)으로 이미 한 번 바꿈. 예전 설정 파일에는 예전 기본값 YDP가 늘 적혀 있어 기본값만 바꿔서는 안 바뀜</summary>
@@ -102,6 +109,21 @@ public static class Names
         BoxStyle.Corner => "모서리 표시",
         BoxStyle.Strip => "아래 띠",
         _ => "교대 바탕",
+    };
+
+    public static string Of(ScoreFit f) => f switch { ScoreFit.Width => "너비 맞춤", ScoreFit.Page => "한눈에", _ => "두 단" };
+
+    public static string Of(PedalAction a) => a switch
+    {
+        PedalAction.PlayPause => "재생 / 일시 정지",
+        PedalAction.NextSection => "다음 구간으로",
+        PedalAction.RepeatSection => "지금 구간 한 번 더",
+        PedalAction.Cue => "시작 지점(▶)으로",
+        PedalAction.Ending => "엔딩",
+        PedalAction.KeyUp => "다음 구간부터 반음 올리기",
+        PedalAction.NextSong => "세트리스트 다음 곡",
+        PedalAction.PreviousSong => "세트리스트 이전 곡",
+        _ => "쓰지 않음",
     };
 
     public static string Short(Dynamics d) => d switch { Dynamics.Soft => "소프트", Dynamics.Normal => "보통", _ => "풀" };

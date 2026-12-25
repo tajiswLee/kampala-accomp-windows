@@ -58,6 +58,7 @@ public class GoldenTest
                     case "loop": c.Loop = B(a["on"]); break;
                     case "dynamics": seq.Dynamics = (Dynamics)I(a["value"]); break;
                     case "cancel": c.Cancel(); break;
+                    case "keyUp": seq.PendingShift = I(a["value"]); break;
                     case "ending": c.RequestEnding(); break;
                     case "cue": { var cue = song.Cues![I(a["index"])]; c.Request(cue.Bar, false, song.StartBeat(cue)); break; }
                     default: Assert.Fail($"모르는 op {a["op"]}"); break;

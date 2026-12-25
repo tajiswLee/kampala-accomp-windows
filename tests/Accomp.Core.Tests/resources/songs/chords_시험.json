@@ -1,0 +1,20 @@
+{
+  "format": 1, "title": "코드 종류 시험", "key": "C", "tempo": 80, "transpose": 0,
+  "sections": [{"name": "A", "start": 1}, {"name": "B", "start": 5}, {"name": "C", "start": 9}],
+  "order": [[1, 12]],
+  "fermatas": [{"bar": 4, "beat": 4}, {"bar": 6, "beat": 2, "extra": 1.5}, {"bar": 6, "beat": 4, "extra": 2}, {"bar": 12, "beat": 1, "extra": 2}],
+  "measures": [
+    {"n": 1, "bar": "CM7 . C2 .", "melody": "C5:4 E5:4 G5:2"},
+    {"n": 2, "bar": "G9(13) . G7(b9) .", "melody": "B4:4. D5:8 r:4 F5:4"},
+    {"n": 3, "bar": "Am9 . Dm11 .", "melody": "A4:2 F5:4 E5:4"},
+    {"n": 4, "bar": "F#m7b5 . B7(#9) .", "melody": "A4:4 C5:4 D#5:4 F#5:4"},
+    {"n": 5, "bar": "Eaug . Csus4 C", "melody": "E5:2 F5:4 E5:4"},
+    {"n": 6, "bar": "Bdim7 . C5 .", "melody": "D5:4 F5:4 E5:4 G5:4~"},
+    {"n": 7, "bar": "C6 . C69 .", "melody": "G5:4 A5:4 E5:2"},
+    {"n": 8, "bar": "Fmaj9 . G7sus4 G7#5", "melody": "A5:2 G5:4 r:4"},
+    {"n": 9, "bar": "C/E . Fadd9 .", "melody": "G5:4. E5:8 A5:2"},
+    {"n": 10, "bar": "D-7 . Gsus .", "melody": "F5:2 D5:4 C5:4"},
+    {"n": 11, "bar": "Fmmaj7 . C7(#11) .", "melody": "Ab4:2 Bb4:4 C5:4"},
+    {"n": 12, "bar": "C13 . . .", "melody": "C5:1"}
+  ]
+}

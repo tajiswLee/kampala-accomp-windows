@@ -13,7 +13,7 @@
     <AssemblyName>Kampala</AssemblyName>
     <RootNamespace>Kampala.Accomp.Win</RootNamespace>
     <Product>kampala-반주앱</Product>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <!-- 아이콘: 맥 앱 아이콘(맥 저장소 assets/AppIcon.png)의 여백을 잘라 만든 것 -->
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\AppIcon.ico</ApplicationIcon>
